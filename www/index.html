@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#141b28">
+  <meta name="description" content="FintLink 的个人小站，记录代码、生活与有趣的事物。">
+  <title>FintLink · 首页</title>
+  <link rel="stylesheet" href="css/style.css">
+  <noscript><style>body.booting .navbar, body.booting .page { visibility: visible; }</style></noscript>
+</head>
+<body id="top" class="booting">
+
+  <!-- 固定背景：视频 + 兜底渐变 -->
+  <div class="bg" aria-hidden="true"></div>
+  <video class="bg-video" id="bgVideo" autoplay muted loop playsinline preload="auto" aria-hidden="true" tabindex="-1">
+    <source src="https://t.alcy.cc/pic/acg/85075.mp4" type="video/mp4">
+  </video>
+  <div class="bg-overlay" aria-hidden="true"></div>
+
+  <!-- 透明导航栏 -->
+  <header class="navbar" id="navbar">
+    <div class="nav-inner">
+      <a class="brand" href="#home" data-goto="home" aria-label="坊绘链路 首页">
+        <img class="brand-logo" src="./images/logo-fanghui.svg" alt="坊绘链路">
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <span class="nav-glass" aria-hidden="true"></span>
+        <a href="#home" class="active" data-view="home">首页</a>
+
+        <a href="#sites" class="nav-site-link" data-view="sites">站点导航</a>
+
+        <a href="#friends" data-view="friends">友情链接</a>
+
+        <div class="nav-drop" data-drop="tools">
+          <button class="nav-drop-btn" type="button" aria-expanded="false" aria-haspopup="true">
+            常用工具
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <div class="nav-drop-menu" id="toolsMenu">
+            <a href="https://t.alcy.cc/" target="_blank" rel="noopener noreferrer">
+              <span class="drop-icon" aria-hidden="true">🖼️</span>
+              <span class="drop-info">
+                <span class="drop-title">随机二次元图片 API</span>
+                <span class="drop-desc">每次打开都是新壁纸 · t.alcy.cc</span>
+              </span>
+              <span class="drop-go" aria-hidden="true">↗</span>
+            </a>
+            <a href="https://hitokoto.cn/" target="_blank" rel="noopener noreferrer">
+              <span class="drop-icon" aria-hidden="true">💬</span>
+              <span class="drop-info">
+                <span class="drop-title">一言</span>
+                <span class="drop-desc">随机取一句喜欢的话</span>
+              </span>
+              <span class="drop-go" aria-hidden="true">↗</span>
+            </a>
+            <a href="https://github.com/" target="_blank" rel="noopener noreferrer">
+              <span class="drop-icon" aria-hidden="true">🐙</span>
+              <span class="drop-info">
+                <span class="drop-title">GitHub</span>
+                <span class="drop-desc">代码、开源项目与灵感</span>
+              </span>
+              <span class="drop-go" aria-hidden="true">↗</span>
+            </a>
+            <a href="#about" data-about>
+              <span class="drop-icon" aria-hidden="true">🌱</span>
+              <span class="drop-info">
+                <span class="drop-title">关于本站</span>
+                <span class="drop-desc">这个小站是怎么搭起来的</span>
+              </span>
+            </a>
+          </div>
+        </div>
+      </nav>
+
+      <div class="nav-right">
+
+        <button class="icon-btn" id="videoBtn" type="button" title="暂停背景视频" aria-label="暂停背景视频">
+          <svg class="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="9" y1="5" x2="9" y2="19"></line>
+            <line x1="15" y1="5" x2="15" y2="19"></line>
+          </svg>
+          <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+            <polygon points="7,4 20,12 7,20"></polygon>
+          </svg>
+        </button>
+
+        <button class="icon-btn menu-btn" id="menuBtn" type="button"
+                title="打开菜单" aria-label="打开菜单" aria-expanded="false" aria-controls="mobileMenu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <nav class="mobile-menu" id="mobileMenu" aria-label="移动端导航">
+      <a href="#home" class="active" data-view="home">首页</a>
+
+      <a href="#sites" class="mobile-section-link" data-view="sites">站点导航</a>
+      <a href="#friends" data-view="friends">友情链接</a>
+
+      <p class="mobile-group-label">常用工具</p>
+      <div class="mobile-tools" id="mobileTools">
+        <a href="https://t.alcy.cc/" class="mobile-sub" target="_blank" rel="noopener noreferrer">
+          随机二次元图片 API <span class="mobile-ext" aria-hidden="true">↗</span>
+        </a>
+        <a href="https://hitokoto.cn/" class="mobile-sub" target="_blank" rel="noopener noreferrer">
+          一言 <span class="mobile-ext" aria-hidden="true">↗</span>
+        </a>
+        <a href="https://github.com/" class="mobile-sub" target="_blank" rel="noopener noreferrer">
+          GitHub <span class="mobile-ext" aria-hidden="true">↗</span>
+        </a>
+        <a href="#about" class="mobile-sub" data-about>关于本站</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div class="views" id="views">
+
+    <!-- 首页 -->
+    <section class="view" id="view-home" data-view="home" aria-label="首页">
+    <!-- 个人信息 -->
+    <section class="profile" id="about" aria-label="个人简介">
+      <p class="eyebrow">Hello, World</p>
+
+      <div class="avatar-wrap">
+        <div class="avatar" aria-hidden="true">
+          <img class="avatar-image" id="avatarImage" src="./images/7755649417799084.png" alt="">
+          <span class="avatar-letter" id="avatarLetter" hidden>F</span>
+        </div>
+      </div>
+
+      <h1 class="name">FintLink</h1>
+      <p class="handle">@fintlink · 记录 · 分享 · 折腾</p>
+
+      <div class="socials">
+        <a href="https://github.com/" target="_blank" rel="noopener noreferrer" title="GitHub" aria-label="GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.43-2.7 5.41-5.27 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z"/>
+          </svg>
+        </a>
+        <a href="mailto:hello@fintlink.cn" title="邮箱" aria-label="邮箱">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+          </svg>
+        </a>
+        <a href="https://github.com/" target="_blank" rel="noopener noreferrer" title="订阅" aria-label="订阅">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 11a9 9 0 0 1 9 9"></path>
+            <path d="M4 4a16 16 0 0 1 16 16"></path>
+            <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </a>
+        <a href="https://www.fintlink.cn" target="_blank" rel="noopener noreferrer" title="网站" aria-label="网站">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M3 12h18"></path>
+            <path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"></path>
+          </svg>
+        </a>
+      </div>
+
+      <p class="desc">
+        一个安静的小角落，装着代码、生活和一点点好奇心。<br>
+        喜欢折腾，也喜欢把有趣的东西收集起来。
+      </p>
+
+      <a class="url-pill" href="https://www.fintlink.cn" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M3 12h18"></path>
+          <path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"></path>
+        </svg>
+        www.fintlink.cn
+      </a>
+    </section>
+
+    <!-- 站点导航与常用工具已移至顶部导航栏 -->
+
+    </section>
+    <!-- /首页 -->
+
+    <!-- 站点导航 -->
+    <section class="view" id="view-sites" data-view="sites" aria-label="站点导航" hidden>
+      <header class="view-head">
+        <h1 class="view-title">站点导航</h1>
+        <p class="view-desc">本站的各个子站点与入口，点击卡片前往。</p>
+      </header>
+
+      <div class="site-grid" id="siteGrid"></div>
+
+      <p class="site-note">更多子站点正在整理中，敬请期待。</p>
+    </section>
+
+    <!-- 友情链接 -->
+    <section class="view" id="view-friends" data-view="friends" aria-label="友情链接" hidden>
+      <header class="view-head">
+        <h1 class="view-title">友情链接</h1>
+        <p class="view-desc">交换友链，一起分享有趣的事物。</p>
+      </header>
+
+      <div class="friend-grid" id="friendGrid">
+        <a class="friend-card" href="https://www.alcy.cc/" target="_blank" rel="noopener noreferrer">
+          <span class="friend-avatar" aria-hidden="true">🍬</span>
+          <span class="friend-info">
+            <span class="friend-name">举个栗子</span>
+            <span class="friend-desc">随机二次元图片与有趣的小玩意</span>
+          </span>
+          <span class="friend-go" aria-hidden="true">↗</span>
+        </a>
+
+        <a class="friend-card" href="https://hitokoto.cn/" target="_blank" rel="noopener noreferrer">
+          <span class="friend-avatar" aria-hidden="true">💬</span>
+          <span class="friend-info">
+            <span class="friend-name">一言</span>
+            <span class="friend-desc">随机取一句喜欢的话</span>
+          </span>
+          <span class="friend-go" aria-hidden="true">↗</span>
+        </a>
+
+        <a class="friend-card" href="https://github.com/" target="_blank" rel="noopener noreferrer">
+          <span class="friend-avatar" aria-hidden="true">🐙</span>
+          <span class="friend-info">
+            <span class="friend-name">GitHub</span>
+            <span class="friend-desc">代码、开源项目与一点点灵感</span>
+          </span>
+          <span class="friend-go" aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      <p class="friend-note" id="friendNote">
+        想交换友链？欢迎写信到
+        <a href="mailto:hello@fintlink.cn">hello@fintlink.cn</a>
+      </p>
+    </section>
+
+    </div><!-- /.views -->
+
+    <footer class="footer" id="siteFooter">
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <p class="footer-copy" id="footerText">© <span id="year">2026</span> FintLink · 用 HTML 与一点点热爱搭建</p>
+          <p class="footer-credit" id="footerCredit">背景视频来自 <a href="https://t.alcy.cc/" target="_blank" rel="noopener noreferrer">t.alcy.cc</a></p>
+        </div>
+        <nav class="footer-meta" id="footerMeta" aria-label="备案信息">
+          <a class="footer-chip" id="footerIcp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" hidden>ICP备xxxxxxxx号</a>
+          <a class="footer-chip" id="footerPolice" href="https://beian.mps.gov.cn/" target="_blank" rel="noopener noreferrer" hidden>蜀公网安备xxxxxxxx号</a>
+        </nav>
+      </div>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

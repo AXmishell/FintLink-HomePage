@@ -1,0 +1,429 @@
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+const PORT = Number(process.env.TEST_PORT) || 4319;
+const BASE = 'http://127.0.0.1:' + PORT;
+const TEST_USERNAME = 'admin';
+const TEST_PASSWORD = 'test-password-123';
+const TEST_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+let child;
+let runRoot;
+
+function seedTestData() {
+  runRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fintlink-test-'));
+  fs.cpSync(path.join(ROOT, 'www'), path.join(runRoot, 'www'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'lib'), path.join(runRoot, 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, 'server.js'), path.join(runRoot, 'server.js'));
+
+  const dataDir = path.join(runRoot, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+
+  const config = {
+    site: {
+      name: 'FintLink Test',
+      title: 'FintLink Test · 首页',
+      description: '测试站点描述',
+      url: 'https://example.com',
+      aliasHosts: ['alias.example'],
+      robots: 'index,follow'
+    },
+    profile: { socials: [] },
+    nav: { sites: [], tools: [] },
+    friends: { items: [] }
+  };
+  fs.writeFileSync(path.join(dataDir, 'site.json'), JSON.stringify(config, null, 2) + '\n');
+
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(TEST_PASSWORD, salt, 64);
+  const now = new Date().toISOString();
+  const auth = {
+    username: TEST_USERNAME,
+    passwordSalt: salt.toString('hex'),
+    passwordHash: hash.toString('hex'),
+    totpSecret: TEST_TOTP_SECRET,
+    totpEnabled: false,
+    createdAt: now,
+    updatedAt: now
+  };
+  fs.writeFileSync(path.join(dataDir, 'auth.json'), JSON.stringify(auth, null, 2) + '\n', { mode: 0o600 });
+}
+
+async function waitForServer() {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    try {
+      const response = await fetch(BASE + '/api/health');
+      if (response.ok) return;
+    } catch (err) {
+      // 服务尚未就绪
+    }
+    await new Promise(function (resolve) { setTimeout(resolve, 100); });
+  }
+  throw new Error('测试服务启动超时');
+}
+
+function requestWithHost(pathname, host, options) {
+  options = options || {};
+  return new Promise(function (resolve, reject) {
+    const req = http.request({
+      host: '127.0.0.1',
+      port: PORT,
+      path: pathname,
+      method: options.method || 'GET',
+      headers: Object.assign({ Host: host }, options.headers || {})
+    }, function (res) {
+      res.resume();
+      res.on('end', function () {
+        resolve({ status: res.statusCode, headers: res.headers });
+      });
+    });
+    req.on('error', reject);
+    if (options.body) req.write(options.body);
+    req.end();
+  });
+}
+
+async function login() {
+  const response = await fetch(BASE + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: TEST_USERNAME, password: TEST_PASSWORD })
+  });
+  assert.equal(response.status, 200);
+  const setCookie = response.headers.get('set-cookie') || '';
+  const cookie = setCookie.split(';')[0];
+  assert.ok(cookie.startsWith('site_admin='), '登录后应下发会话 Cookie');
+  return cookie;
+}
+
+function logout(cookie) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (cookie) headers.Cookie = cookie;
+  return fetch(BASE + '/api/logout', {
+    method: 'POST',
+    headers,
+    body: '{}'
+  });
+}
+
+function stopChild() {
+  return new Promise(function (resolve) {
+    if (!child || child.exitCode !== null || child.signalCode !== null) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(function () {
+      child.kill('SIGKILL');
+      resolve();
+    }, 4000);
+    child.once('exit', function () {
+      clearTimeout(timer);
+      resolve();
+    });
+    child.kill();
+  });
+}
+
+before(async function () {
+  seedTestData();
+  child = spawn(process.execPath, ['server.js'], {
+    cwd: runRoot,
+    env: Object.assign({}, process.env, { PORT: String(PORT), HOST: '127.0.0.1' }),
+    stdio: 'ignore'
+  });
+  await waitForServer();
+});
+
+after(async function () {
+  await stopChild();
+  if (runRoot) {
+    fs.rmSync(runRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('健康检查可用', async function () {
+  const response = await fetch(BASE + '/api/health');
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.ok, true);
+});
+
+test('未登录无法读取后台配置', async function () {
+  const response = await fetch(BASE + '/api/admin/config');
+  assert.equal(response.status, 401);
+});
+
+test('敏感文件与源码无法通过静态路径读取', async function () {
+  const paths = [
+    '/data/auth.json',
+    '/data/site.json',
+    '/data%5Cauth.json',
+    '/data%5Csite.json',
+    '/Data/auth.json',
+    '/DATA%5CAUTH.JSON',
+    '/data%5C..%5Cdata/auth.json',
+    '/images/%2e%2e/data/auth.json',
+    '/images/../data/auth.json',
+    '//data/auth.json',
+    '/server.js',
+    '/SERVER.JS',
+    '/package.json',
+    '/PACKAGE.JSON',
+    '/.git/config',
+    '/.env',
+    '/%2e%2e/server.js',
+    '/..%5Cserver.js'
+  ];
+
+  for (const item of paths) {
+    const response = await fetch(BASE + item, { redirect: 'manual' });
+    assert.equal(response.status, 404, item + ' 应返回 404，实际为 ' + response.status);
+    await response.arrayBuffer();
+  }
+});
+
+test('首页由服务端注入 SEO、配置与安全响应头', async function () {
+  const response = await fetch(BASE + '/');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') || '', /text\/html/);
+  assert.ok(response.headers.get('content-security-policy'));
+  assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+
+  const html = await response.text();
+  assert.ok(html.includes('id="site-config"'), '应内嵌站点配置');
+  assert.ok(html.includes('<meta property="og:title"'), '应注入 Open Graph 标题');
+  assert.ok(html.includes('<link rel="canonical"'), '应注入 canonical');
+});
+
+test('静态资源从 www 目录正常提供', async function () {
+  const files = ['/css/style.css', '/css/admin.css', '/js/script.js', '/js/admin.js', '/images/logo-fanghui.svg'];
+  for (const file of files) {
+    const response = await fetch(BASE + file);
+    assert.equal(response.status, 200, file + ' 应可访问');
+    assert.ok(Number(response.headers.get('content-length')) > 0);
+    assert.ok(response.headers.get('etag'));
+    await response.arrayBuffer();
+  }
+});
+
+test('别名域名 301 跳转到主域并保留路径与查询串', async function () {
+  const page = await requestWithHost('/about?from=alias', 'alias.example');
+  assert.equal(page.status, 301);
+  assert.equal(page.headers.location, 'https://example.com/about?from=alias');
+
+  const asset = await requestWithHost('/css/style.css', 'alias.example');
+  assert.equal(asset.status, 301);
+  assert.equal(asset.headers.location, 'https://example.com/css/style.css');
+});
+
+test('别名域名的 Host 大小写、端口与末尾点会被归一化', async function () {
+  const response = await requestWithHost('/admin', 'ALIAS.EXAMPLE.:4319');
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.location, 'https://example.com/admin');
+});
+
+test('主域与未知域名不会被重定向', async function () {
+  const primary = await requestWithHost('/', 'example.com:4319');
+  assert.equal(primary.status, 200);
+
+  const unknown = await requestWithHost('/', 'unknown.example');
+  assert.equal(unknown.status, 200);
+});
+
+test('别名域名的 API 请求不会被 301', async function () {
+  const health = await requestWithHost('/api/health', 'alias.example');
+  assert.equal(health.status, 200);
+
+  const logoutResponse = await requestWithHost('/api/logout', 'alias.example', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}'
+  });
+  assert.equal(logoutResponse.status, 200);
+});
+
+test('入口路由大小写变体仍走服务端注入', async function () {
+  const indexResponse = await fetch(BASE + '/INDEX.HTML');
+  assert.equal(indexResponse.status, 200);
+  const indexHtml = await indexResponse.text();
+  assert.ok(indexHtml.includes('id="site-config"'));
+
+  const adminResponse = await fetch(BASE + '/ADMIN');
+  assert.equal(adminResponse.status, 200);
+  assert.equal(adminResponse.headers.get('cache-control'), 'no-store');
+  assert.ok((await adminResponse.text()).includes('后台登录'));
+});
+
+test('畸形 Cookie 不会导致服务端 500', async function () {
+  const adminResponse = await fetch(BASE + '/admin', { headers: { Cookie: 'site_admin=%' } });
+  assert.equal(adminResponse.status, 200);
+
+  const sessionResponse = await fetch(BASE + '/api/admin/session', { headers: { Cookie: 'site_admin=%' } });
+  assert.equal(sessionResponse.status, 200);
+  assert.equal((await sessionResponse.json()).loggedIn, false);
+});
+
+test('退出登录会撤销旧 token，匿名退出不会影响现有会话', async function () {
+  const cookie = await login();
+
+  const anonymousLogout = await logout(null);
+  assert.equal(anonymousLogout.status, 200);
+
+  const stillLoggedIn = await fetch(BASE + '/api/admin/session', { headers: { Cookie: cookie } });
+  assert.equal((await stillLoggedIn.json()).loggedIn, true);
+
+  const authenticatedLogout = await logout(cookie);
+  assert.equal(authenticatedLogout.status, 200);
+  assert.match(authenticatedLogout.headers.get('set-cookie') || '', /Max-Age=0/);
+
+  const persistedAuth = JSON.parse(fs.readFileSync(path.join(runRoot, 'data', 'auth.json'), 'utf8'));
+  assert.equal(persistedAuth.sessionVersion, 1, '退出登录后应持久化会话版本');
+
+  const revokedSession = await fetch(BASE + '/api/admin/session', { headers: { Cookie: cookie } });
+  assert.equal((await revokedSession.json()).loggedIn, false);
+
+  const revokedConfig = await fetch(BASE + '/api/admin/config', { headers: { Cookie: cookie } });
+  assert.equal(revokedConfig.status, 401);
+
+  const freshCookie = await login();
+  const freshSession = await fetch(BASE + '/api/admin/session', { headers: { Cookie: freshCookie } });
+  assert.equal((await freshSession.json()).loggedIn, true);
+  await logout(freshCookie);
+});
+
+const PNG_BYTES = Buffer.from(
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489' +
+  '0000000a49444154789c6360000002000154a24f6d0000000049454e44ae426082',
+  'hex'
+);
+
+async function uploadImage(body, name, headers) {
+  return fetch(BASE + '/api/admin/upload?name=' + encodeURIComponent(name), {
+    method: 'POST',
+    headers: Object.assign({ 'Content-Type': 'image/png' }, headers || {}),
+    body: body
+  });
+}
+
+test('图片上传需要登录，并按文件头校验类型', async function () {
+  const anonymous = await uploadImage(PNG_BYTES, 'anonymous.png');
+  assert.equal(anonymous.status, 401);
+  await anonymous.arrayBuffer();
+
+  const cookie = await login();
+
+  const uploaded = await uploadImage(PNG_BYTES, '../头像.png', { Cookie: cookie });
+  assert.equal(uploaded.status, 201);
+  const data = await uploaded.json();
+  assert.equal(data.ok, true);
+  assert.match(data.url, /^\/uploads\/[a-z0-9._-]+\.png$/);
+  assert.equal(data.type, 'image/png');
+  assert.equal(data.size, PNG_BYTES.length);
+
+  const file = await fetch(BASE + data.url);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), PNG_BYTES);
+
+  const stored = path.join(runRoot, 'www', data.url.replace(/^\//, ''));
+  assert.ok(fs.existsSync(stored), '上传的图片应保存到 www/uploads');
+
+  const fake = await uploadImage('<!DOCTYPE html><script>alert(1)</script>', 'evil.png', { Cookie: cookie });
+  assert.equal(fake.status, 400);
+  await fake.arrayBuffer();
+
+  const empty = await uploadImage('', 'empty.png', { Cookie: cookie });
+  assert.equal(empty.status, 400);
+  await empty.arrayBuffer();
+
+  await logout(cookie);
+});
+
+test('上传的 SVG 直接访问时附带禁止脚本的 CSP', async function () {
+  const cookie = await login();
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+  const uploaded = await uploadImage(svg, 'logo.svg', { Cookie: cookie, 'Content-Type': 'image/svg+xml' });
+  assert.equal(uploaded.status, 201);
+  const data = await uploaded.json();
+  assert.match(data.url, /^\/uploads\/[a-z0-9._-]+\.svg$/);
+
+  const file = await fetch(BASE + data.url);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-type'), 'image/svg+xml');
+  assert.match(file.headers.get('content-security-policy') || '', /default-src 'none'/);
+  await file.arrayBuffer();
+
+  await logout(cookie);
+});
+
+test('页脚自定义 JS 可保存并由 /footer.js 提供', async function () {
+  const cookie = await login();
+  const config = JSON.parse(fs.readFileSync(path.join(runRoot, 'data', 'site.json'), 'utf8'));
+  const code = 'document.documentElement.dataset.footerScript = "ok";';
+  config.site.footerScript = code;
+
+  const save = await fetch(BASE + '/api/admin/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify(config)
+  });
+  assert.equal(save.status, 200);
+
+  const script = await fetch(BASE + '/footer.js');
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get('content-type') || '', /javascript/);
+  assert.equal(script.headers.get('cache-control'), 'no-store');
+  assert.equal(await script.text(), code);
+
+  const indexResponse = await fetch(BASE + '/');
+  const html = await indexResponse.text();
+  assert.ok(html.includes('<script src="/footer.js" defer></script>'), '配置后首页应加载 /footer.js');
+  assert.ok(!html.includes('footerScript'), '自定义 JS 不应重复内嵌到页面配置中');
+
+  await logout(cookie);
+});
+
+test('别名域名配置会校验并归一化为小写', async function () {
+  const cookie = await login();
+  const config = JSON.parse(fs.readFileSync(path.join(runRoot, 'data', 'site.json'), 'utf8'));
+
+  const invalid = Object.assign({}, config, {
+    site: Object.assign({}, config.site, { aliasHosts: ['https://bad.example'] })
+  });
+  const badResponse = await fetch(BASE + '/api/admin/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify(invalid)
+  });
+  assert.equal(badResponse.status, 400);
+  assert.match((await badResponse.json()).error, /aliasHosts/);
+
+  config.site.aliasHosts = ['WWW.Alias.Example'];
+  const save = await fetch(BASE + '/api/admin/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify(config)
+  });
+  assert.equal(save.status, 200);
+
+  const saved = await fetch(BASE + '/api/admin/config', { headers: { Cookie: cookie } });
+  assert.deepEqual((await saved.json()).site.aliasHosts, ['www.alias.example']);
+
+  config.site.aliasHosts = ['alias.example'];
+  await fetch(BASE + '/api/admin/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify(config)
+  });
+  await logout(cookie);
+});

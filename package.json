@@ -1,0 +1,14 @@
+{
+  "name": "fintlink-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FintLink 个人小站，含 Node.js 可视化配置后台",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/security.test.js"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

@@ -1,0 +1,218 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const fsp = fs.promises;
+const path = require('node:path');
+
+const { WWW_ROOT, DATA_FILE } = require('./lib/paths');
+const { TRUST_PROXY, json, text, sendHtml, isSameOrigin, securityHeadersFor } = require('./lib/http');
+const { readConfig } = require('./lib/config');
+const auth = require('./lib/auth');
+const { injectSeo, injectSiteConfig, injectFooterScript } = require('./lib/seo');
+const { serveStatic } = require('./lib/static');
+const { handleApi } = require('./lib/api');
+const { aliasRedirectUrl } = require('./lib/domain');
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+if (!fs.existsSync(WWW_ROOT)) {
+  console.error('缺少静态站点目录: ' + WWW_ROOT);
+  process.exit(1);
+}
+
+/* ============ 页面 ============ */
+
+async function readPage(name) {
+  return fsp.readFile(path.join(WWW_ROOT, name), 'utf8');
+}
+
+async function serveIndex(req, res, config) {
+  let html;
+  try {
+    html = await readPage('index.html');
+  } catch (err) {
+    return text(res, 404, 'Not Found');
+  }
+
+  try {
+    config = config || await readConfig();
+    html = injectSeo(html, config);
+    html = injectSiteConfig(html, config);
+    html = injectFooterScript(html, config);
+  } catch (err) {
+    console.error('[seo]', err);
+  }
+
+  sendHtml(req, res, html, 'no-cache');
+}
+
+async function serveFooterScript(req, res) {
+  let code = '';
+  try {
+    const config = await readConfig();
+    if (config && config.site && typeof config.site.footerScript === 'string') {
+      code = config.site.footerScript;
+    }
+  } catch (err) {
+    console.error('[footer]', err);
+  }
+
+  const body = Buffer.from(code, 'utf8');
+  res.writeHead(200, Object.assign({
+    'Content-Type': 'text/javascript; charset=utf-8',
+    'Content-Length': body.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Cross-Origin-Resource-Policy': 'same-origin'
+  }, securityHeadersFor(req)));
+  if (req.method === 'HEAD') return res.end();
+  res.end(body);
+}
+
+async function serveAdmin(req, res) {
+  let html;
+  try {
+    html = await readPage('admin.html');
+  } catch (err) {
+    return text(res, 404, 'Not Found');
+  }
+
+  // 视图切换由 www/js/admin.js 根据 /api/admin/session 完成
+  sendHtml(req, res, html, 'no-store');
+}
+
+/* ============ HTTP 入口 ============ */
+
+async function handleRequest(req, res) {
+  let pathname;
+  try {
+    pathname = new URL(req.url, 'http://localhost').pathname;
+  } catch (err) {
+    return text(res, 400, 'Bad Request');
+  }
+
+  if (pathname.startsWith('/api/')) {
+    if (!SAFE_METHODS.has(req.method) && !isSameOrigin(req)) {
+      return json(res, 403, { error: '跨站请求被拒绝' });
+    }
+    return handleApi(req, res, pathname);
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD');
+    return text(res, 405, 'Method Not Allowed');
+  }
+
+  let config = null;
+  try {
+    config = await readConfig();
+  } catch (err) {
+    console.error('[config]', err);
+  }
+
+  const redirectUrl = aliasRedirectUrl(req, config);
+  if (redirectUrl) {
+    res.writeHead(301, {
+      Location: redirectUrl,
+      'Content-Length': 0,
+      'Cache-Control': 'no-store'
+    });
+    return res.end();
+  }
+
+  const routePath = pathname.toLowerCase();
+
+  if (routePath === '/' || routePath === '/index.html') {
+    return serveIndex(req, res, config);
+  }
+
+  if (routePath === '/admin' || routePath === '/admin/' || routePath === '/admin.html') {
+    return serveAdmin(req, res);
+  }
+
+  if (routePath === '/footer.js') {
+    return serveFooterScript(req, res);
+  }
+
+  return serveStatic(req, res, pathname);
+}
+
+const server = http.createServer(function (req, res) {
+  handleRequest(req, res).catch(function (err) {
+    console.error('[server]', err);
+    if (!res.headersSent) return text(res, 500, 'Internal Server Error');
+    res.destroy();
+  });
+});
+
+server.on('clientError', function (err, socket) {
+  if (err.code === 'ECONNRESET' || !socket.writable) {
+    socket.destroy();
+    return;
+  }
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+});
+
+server.on('error', function (err) {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error('端口已被占用: ' + PORT);
+  } else {
+    console.error('[server]', err);
+  }
+  process.exit(1);
+});
+
+server.keepAliveTimeout = 5000;
+server.headersTimeout = 20000;
+server.requestTimeout = 30000;
+
+/* ============ 启动 / 关停 ============ */
+
+async function start() {
+  if (!fs.existsSync(DATA_FILE)) {
+    console.error('缺少配置文件: ' + DATA_FILE);
+    process.exit(1);
+  }
+
+  const initializedAuth = await auth.ensureAuthFile();
+
+  server.listen(PORT, HOST, function () {
+    console.log('站点已启动: http://localhost:' + PORT);
+    console.log('配置后台:  http://localhost:' + PORT + '/admin');
+    if (TRUST_PROXY) {
+      console.log('已启用 TRUST_PROXY，登录限流将使用 X-Forwarded-For 的第一个地址。');
+    }
+    if (initializedAuth) {
+      console.log('已初始化管理员账号: ' + initializedAuth.username);
+      console.log('初始密码: admin123');
+      console.log('请登录后台修改账号密码，并在「账号安全」中启用 TOTP。');
+    }
+  });
+}
+
+start().catch(function (err) {
+  console.error('[server]', err);
+  process.exit(1);
+});
+
+let shuttingDown = false;
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('收到 ' + signal + '，正在关闭服务…');
+  server.close(function () {
+    process.exit(0);
+  });
+  if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+  setTimeout(function () {
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+    process.exit(0);
+  }, 5000).unref();
+}
+
+process.on('SIGINT', function () { shutdown('SIGINT'); });
+process.on('SIGTERM', function () { shutdown('SIGTERM'); });

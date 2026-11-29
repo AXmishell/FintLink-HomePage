@@ -1,0 +1,134 @@
+{
+  "site": {
+    "name": "FintLink",
+    "title": "FintLink · 首页",
+    "description": "FintLink 的个人小站，记录代码、生活与有趣的事物。",
+    "keywords": "",
+    "author": "",
+    "url": "https://www.fintlink.cn",
+    "aliasHosts": [
+      "fintlink.cn"
+    ],
+    "robots": "index,follow",
+    "favicon": "./images/logo-fanghui.svg",
+    "ogTitle": "",
+    "ogDescription": "",
+    "ogImage": "",
+    "twitterCard": "summary",
+    "logo": "./images/logo-fanghui.svg",
+    "logoAlt": "坊绘链路",
+    "backgroundVideo": "https://t.alcy.cc/pic/acg/85075.mp4",
+    "footerText": "© {year} FintLink · 用 HTML 与一点点热爱搭建",
+    "footerCredit": "背景视频来自",
+    "footerCreditText": "t.alcy.cc",
+    "footerCreditUrl": "https://t.alcy.cc/",
+    "footerIcp": "ICP备xxxxxxxx号",
+    "footerIcpUrl": "https://beian.miit.gov.cn/",
+    "footerPolice": "蜀公网安备xxxxxxxx号",
+    "footerPoliceUrl": "https://beian.mps.gov.cn/",
+    "footerScript": "/* 站点运行时间：修改下面的建站日期即可 */\n(function () {\n  var START = new Date('2024-01-01T00:00:00+08:00');\n  var host = document.querySelector('.footer-brand') || document.querySelector('.footer');\n  if (!host) return;\n\n  var el = document.getElementById('siteRuntime');\n  if (!el) {\n    el = document.createElement('p');\n    el.id = 'siteRuntime';\n    el.className = 'footer-runtime';\n    host.appendChild(el);\n  }\n\n  function pad(value) {\n    return value < 10 ? '0' + value : String(value);\n  }\n\n  function tick() {\n    var seconds = Math.max(0, Math.floor((Date.now() - START.getTime()) / 1000));\n    var days = Math.floor(seconds / 86400);\n    var hours = Math.floor((seconds % 86400) / 3600);\n    var minutes = Math.floor((seconds % 3600) / 60);\n    el.textContent = '本站已运行 ' + days + ' 天 ' + pad(hours) + ' 小时 ' +\n      pad(minutes) + ' 分 ' + pad(seconds % 60) + ' 秒';\n  }\n\n  tick();\n  setInterval(tick, 1000);\n})();"
+  },
+  "profile": {
+    "eyebrow": "Hello, World",
+    "name": "FintLink",
+    "handle": "@fintlink · 记录 · 分享 · 折腾",
+    "avatar": "F",
+    "avatarImage": "./images/7755649417799084.png",
+    "description": "一个安静的小角落，装着代码、生活和一点点好奇心。\n喜欢折腾，也喜欢把有趣的东西收集起来。",
+    "url": "https://www.fintlink.cn",
+    "urlText": "www.fintlink.cn",
+    "socials": [
+      {
+        "icon": "github",
+        "label": "GitHub",
+        "url": "https://github.com/AXmishell"
+      },
+      {
+        "icon": "mail",
+        "label": "邮箱",
+        "url": "mailto:hello@example.com"
+      },
+      {
+        "icon": "rss",
+        "label": "订阅",
+        "url": "https://github.com/AXmishell"
+      },
+      {
+        "icon": "globe",
+        "label": "网站",
+        "url": "https://www.fintlink.cn"
+      },
+      {
+        "icon": "globe",
+        "label": "网站",
+        "url": "https://www.gpcn.cc"
+      }
+    ]
+  },
+  "nav": {
+    "sites": [
+      {
+        "name": "Blog",
+        "desc": "",
+        "icon": "🌐",
+        "url": "https://blog.gpcn.cc"
+      }
+    ],
+    "tools": [
+      {
+        "name": "随机二次元图片 API",
+        "desc": "每次打开都是一张新壁纸 · t.alcy.cc",
+        "icon": "🖼️",
+        "url": "https://t.alcy.cc/"
+      },
+      {
+        "name": "一言",
+        "desc": "随机取一句喜欢的话",
+        "icon": "💬",
+        "url": "https://hitokoto.cn/"
+      },
+      {
+        "name": "GitHub",
+        "desc": "代码、开源项目与一点点灵感",
+        "icon": "🐙",
+        "url": "https://github.com/"
+      },
+      {
+        "name": "关于本站",
+        "desc": "这个小站是怎么搭起来的",
+        "icon": "🌱",
+        "url": "#about"
+      }
+    ]
+  },
+  "friends": {
+    "note": "想交换友链？欢迎写信到",
+    "email": "admin@example.com",
+    "items": [
+      {
+        "name": "莉琼梨",
+        "desc": "青春是一场旅行，一幕独角戏",
+        "icon": "🤝",
+        "url": "https://www.gpcn.cc"
+      },
+      {
+        "name": "举个栗子",
+        "desc": "随机二次元图片与有趣的小玩意",
+        "icon": "🍬",
+        "url": "https://www.alcy.cc/"
+      },
+      {
+        "name": "一言",
+        "desc": "随机取一句喜欢的话",
+        "icon": "💬",
+        "url": "https://hitokoto.cn/"
+      },
+      {
+        "name": "GitHub",
+        "desc": "代码、开源项目与一点点灵感",
+        "icon": "🐙",
+        "url": "https://github.com/AXmishell"
+      }
+    ]
+  }
+}

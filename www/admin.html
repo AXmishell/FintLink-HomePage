@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#ffffff">
+  <title>配置后台 · FintLink</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" target="_blank" rel="noopener">
+      <span class="brand-name">FintLink</span>
+      <span class="brand-sub"> · 配置后台</span>
+    </a>
+    <div class="top-actions">
+      <a class="btn ghost" href="/" target="_blank" rel="noopener">查看站点 ↗</a>
+      <span class="save-status" id="saveStatus"></span>
+      <button class="btn primary" id="saveBtn" type="button" hidden>保存更改</button>
+      <button class="btn ghost" id="logoutBtn" type="button" hidden>退出</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="login-wrap" id="authLoading">
+      <div class="login-card loading-card">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <p>正在验证登录状态…</p>
+      </div>
+    </section>
+
+    <section class="login-wrap" id="loginView" hidden>
+      <form class="login-card" id="loginForm">
+        <h1>后台登录</h1>
+        <p>登录后可以配置站点信息、导航与账号安全。</p>
+        <label class="field">
+          <span>管理员账号</span>
+          <input type="text" id="username" autocomplete="username" placeholder="请输入管理员账号" required>
+        </label>
+        <label class="field">
+          <span>管理员密码</span>
+          <input type="password" id="password" autocomplete="current-password" placeholder="请输入密码" required>
+        </label>
+        <label class="field">
+          <span>动态验证码 <em>（启用 TOTP 后必填）</em></span>
+          <input type="text" id="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位数字">
+        </label>
+        <button class="btn primary wide" type="submit">登录</button>
+        <p class="login-hint">首次登录后可前往「账号安全」修改账号密码并启用 TOTP。</p>
+        <p class="form-error" id="loginError" hidden></p>
+      </form>
+    </section>
+
+    <section class="editor" id="editorView" hidden>
+      <nav class="tabs" id="tabs" aria-label="后台配置栏目">
+        <button type="button" class="tab active" data-tab="site">站点信息</button>
+        <button type="button" class="tab" data-tab="seo">SEO 设置</button>
+        <button type="button" class="tab" data-tab="profile">个人资料</button>
+        <button type="button" class="tab" data-tab="sites">站点导航</button>
+        <button type="button" class="tab" data-tab="tools">常用工具</button>
+        <button type="button" class="tab" data-tab="friends">友情链接</button>
+        <button type="button" class="tab" data-tab="account">账号安全</button>
+      </nav>
+      <div class="panel" id="editorPanel"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/admin.js"></script>
+</body>
+</html>
