@@ -164,6 +164,8 @@ www.fintlink.cn/
 - 未知域名默认不跳转，仍按原样返回站点内容。
 - 主域与别名的 DNS 都要解析到服务器；HTTPS 证书需要覆盖所有域名，或在 Nginx / Caddy 层直接完成 301。
 - 反向代理需要正确传递 `Host` 头；启用 `TRUST_PROXY=1` 后会优先读取 `X-Forwarded-Host`。
+- 同源校验会归一化默认端口：反代把 `Host` 写成 `example.com:443` / `example.com:80` 时，仍与浏览器发来的 `Origin: https://example.com` 视为同源；非标准端口（如 `:8443`）必须完全一致。浏览器带 `Sec-Fetch-Site: same-origin` 时直接放行，因此即使反代把 `Host` 改成内网地址也不会误报「跨站请求被拒绝」。
+- 宝塔「反向代理」默认可能使用 `proxy_set_header Host $host:$server_port;`，推荐改为 `proxy_set_header Host $http_host;`，原样保留浏览器请求的域名与端口。
 
 ## 部署提示
 

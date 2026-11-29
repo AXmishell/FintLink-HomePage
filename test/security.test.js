@@ -232,6 +232,34 @@ test('别名域名的 Host 大小写、端口与末尾点会被归一化', async
   assert.equal(response.headers.location, 'https://example.com/admin');
 });
 
+test('反向代理把默认端口写进 Host 时仍判定为同源', async function () {
+  function post(host, headers) {
+    return requestWithHost('/api/logout', host, {
+      method: 'POST',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+      body: '{}'
+    });
+  }
+
+  // 宝塔等反代常把 $host:$server_port 传给上游：Origin 里的默认端口会被浏览器省略
+  assert.equal((await post('example.com:443', { Origin: 'https://example.com' })).status, 200);
+  assert.equal((await post('example.com:80', { Origin: 'http://example.com' })).status, 200);
+  assert.equal((await post('example.com.:443', { Origin: 'https://example.com' })).status, 200);
+
+  // 非标准端口必须完全一致
+  assert.equal((await post('example.com:8443', { Origin: 'https://example.com:8443' })).status, 200);
+  assert.equal((await post('example.com:8443', { Origin: 'https://example.com:9443' })).status, 403);
+
+  // 跨站来源仍然拒绝
+  assert.equal((await post('example.com:443', { Origin: 'https://evil.example' })).status, 403);
+
+  // 浏览器声明 same-origin 时，即使反代把 Host 改成内网地址也放行
+  assert.equal((await post('10.0.0.5:3000', {
+    Origin: 'https://example.com',
+    'Sec-Fetch-Site': 'same-origin'
+  })).status, 200);
+});
+
 test('主域与未知域名不会被重定向', async function () {
   const primary = await requestWithHost('/', 'example.com:4319');
   assert.equal(primary.status, 200);
