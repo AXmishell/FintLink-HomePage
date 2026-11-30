@@ -4,6 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
+const cluster = require('node:cluster');
 
 const { WWW_ROOT, DATA_FILE } = require('./lib/paths');
 const { TRUST_PROXY, json, text, sendHtml, isSameOrigin, securityHeadersFor } = require('./lib/http');
@@ -193,6 +194,10 @@ async function start() {
       console.log('初始密码: admin123');
       console.log('请登录后台修改账号密码，并在「账号安全」中启用 TOTP。');
     }
+    // 告诉 launcher 当前 worker 已就绪，可以开始切换流量。
+    if (cluster.isWorker && typeof process.send === 'function') {
+      process.send({ type: 'ready', pid: process.pid });
+    }
   });
 }
 
@@ -219,3 +224,11 @@ function shutdown(signal) {
 
 process.on('SIGINT', function () { shutdown('SIGINT'); });
 process.on('SIGTERM', function () { shutdown('SIGTERM'); });
+
+// launcher 滚动重启时先排空旧 worker，再退出。
+if (cluster.isWorker && typeof process.send === 'function') {
+  process.on('message', function (message) {
+    if (message && message.type === 'shutdown') shutdown('launcher');
+  });
+  process.on('disconnect', function () { shutdown('launcher'); });
+}

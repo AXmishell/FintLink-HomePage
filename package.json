@@ -1,11 +1,12 @@
 {
   "name": "fintlink-site",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "FintLink 个人小站，含 Node.js 可视化配置后台",
   "main": "server.js",
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.js",
+    "start": "node --env-file-if-exists=.env launcher.js",
+    "start:direct": "node --env-file-if-exists=.env server.js",
     "test": "node --test test"
   },
   "engines": {

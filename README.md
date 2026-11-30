@@ -7,10 +7,12 @@
 需要 Node.js 24 或更高版本。
 
 ```bash
-node server.js
+node launcher.js
 # 或
 npm start
 ```
+
+> `launcher.js` 是稳定启动入口：默认等价于 `node server.js`，同时支持蓝绿发布与零停机滚动重启。也可以继续用 `node server.js` 直接启动，但无法使用蓝绿发布。
 
 启动后访问：
 
@@ -39,6 +41,11 @@ npm start
 | `UPDATE_REPO` | `AXmishell/FintLink-HomePage` | 更新来源仓库，格式为 `owner/repo`；一般无需修改 |
 | `UPDATE_BRANCH` | `main` | 默认跟随更新的分支 |
 | `UPDATE_SOURCE` | `branch` | 更新目标：`branch` 跟随分支最新提交；`release` 使用最新 Release 的 tag |
+| `UPDATE_STRATEGY` | `inplace` | `inplace` 逐文件覆盖；`release` 构建独立版本目录并切换 `current` 软链（蓝绿发布，需用 `launcher.js` 启动） |
+| `UPDATE_DELETE_STALE` | 启用 | 设为 `0` / `false` / `no` / `off` 时不删除远端已移除的旧文件 |
+| `UPDATE_ZERO_DOWNTIME` | 未启用 | 以 `launcher.js` 启动并设为 `1` 时启用 cluster 滚动重启，更新期间不断服务 |
+| `WORKERS` | `1` | 零停机模式下 worker 数量，建议 1~4 |
+| `UPDATE_KEEP_RELEASES` | `5` | 蓝绿发布保留的历史版本数量 |
 | `GITHUB_TOKEN` | 未设置 | 可选。GitHub 未认证 API 限额为每小时 60 次，频繁检查更新时可配置只读 token |
 
 > 也可以复制 `.env.example` 为 `.env` 并填写，`npm start` 会自动加载；`.env` 已被 `.gitignore` 忽略，不要提交。
@@ -59,15 +66,16 @@ $env:PORT='3000'; $env:SESSION_SECRET='请替换为足够长的随机字符串';
 npm test
 ```
 
-使用 Node.js 内置测试运行器，覆盖健康检查、未登录访问、敏感文件/源码路径绕过、SEO 注入、安全响应头、图片上传校验与退出登录撤销会话等场景，无需安装依赖。
+使用 Node.js 内置测试运行器，覆盖健康检查、未登录访问、敏感文件/源码路径绕过、SEO 注入、安全响应头、图片上传校验、退出登录撤销会话，以及更新差异计算、回滚、蓝绿发布切换等场景，无需安装依赖。
 
 ## 目录结构
 
 ```text
 www.fintlink.cn/
 ├── server.js             # 入口：路由、页面渲染与启动
+├── launcher.js           # 稳定启动入口：单进程兼容、蓝绿版本解析与 cluster 零停机
 ├── lib/                  # 服务端模块
-│   ├── paths.js          # 路径常量
+│   ├── paths.js          # 路径常量（支持共享 data/uploads 的蓝绿布局）
 │   ├── files.js          # 原子读写工具
 │   ├── http.js           # 响应、请求体、Cookie、来源与代理判断
 │   ├── domain.js         # 域名归一化与别名域名 301 跳转
@@ -77,7 +85,8 @@ www.fintlink.cn/
 │   ├── upload.js         # 图片类型校验与上传落盘
 │   ├── seo.js            # SEO 标签、内嵌配置与页脚脚本注入
 │   ├── static.js         # 静态文件与缓存
-│   └── update.js         # 在线更新：检查、下载、校验、备份与回滚
+│   ├── release.js        # 蓝绿发布：current 软链、版本目录与共享目录
+│   └── update.js         # 在线更新：检查、下载、校验、备份、回滚与发布
 ├── package.json
 ├── .gitignore            # 忽略管理员凭据、临时文件与日志
 ├── test/
@@ -87,6 +96,11 @@ www.fintlink.cn/
 │   ├── auth.json         # 管理员账号、密码哈希与 TOTP 密钥
 │   ├── update-status.json# 最近一次在线更新的状态（运行时生成）
 │   └── update-log.json   # 在线更新审计日志（运行时生成）
+├── .update/              # 更新运行时目录（自动生成，不进入版本库）
+│   ├── manifest.json     # 由更新器管理的文件清单，用于清理旧文件
+│   ├── backups/<时间戳>/  # 就地更新的备份
+│   └── releases/<版本>/   # 蓝绿发布的完整代码快照
+├── current -> .update/releases/<版本>  # 蓝绿发布时指向当前版本
 └── www/                  # 静态站点根目录
     ├── index.html        # 前台页面
     ├── admin.html        # 后台页面
@@ -146,35 +160,67 @@ www.fintlink.cn/
 
 ```bash
 # Linux / macOS
-ENABLE_UPDATER=0 SESSION_SECRET="足够长的随机字符串" node server.js
+ENABLE_UPDATER=0 SESSION_SECRET="足够长的随机字符串" node launcher.js
 ```
 
 ```powershell
 # Windows PowerShell
-$env:ENABLE_UPDATER='0'; $env:SESSION_SECRET='足够长的随机字符串'; node server.js
+$env:ENABLE_UPDATER='0'; $env:SESSION_SECRET='足够长的随机字符串'; node launcher.js
 ```
 
 - 设为 `0` / `false` / `no` / `off` 时，「系统更新」只显示版本信息，不提供一键更新。
-- 建议同时固定 `SESSION_SECRET`，否则服务重启后需要重新登录，更新完成后的状态轮询会中断。
+- 建议同时固定 `SESSION_SECRET`。使用 `launcher.js` 且未设置时，会自动生成并保存到 `.update/session-secret`，多 worker 与重启后会话保持一致。
+
+### 两种发布方式
+
+| 方式 | 配置 | 说明 |
+| --- | --- | --- |
+| 就地覆盖 | `UPDATE_STRATEGY=inplace`（默认） | 只覆盖有变化的文件，旧文件备份到 `.update/backups/<时间戳>/` |
+| 蓝绿发布 | `UPDATE_STRATEGY=release` | 把新版本完整构建到 `.update/releases/<版本>/`，校验通过后原子切换 `current` 软链，旧版本保留可回切 |
+
+蓝绿发布必须用 `launcher.js` 启动：`launcher.js` 每次启动/重启都会解析 `current`，worker 从当前版本目录运行，而 `data/` 与 `www/uploads/` 始终指向部署根目录，不会随版本复制。
 
 ### 工作方式
 
-1. 「检查更新」会读取 GitHub 上目标分支（默认 `main`）的最新提交，并逐个比对文件内容。
+1. 「检查更新」读取 GitHub 目标分支（默认 `main`）的最新提交，逐个比对 Git blob SHA。
 2. 「立即更新」需要重新输入当前密码；启用 TOTP 时还需要动态验证码。
-3. 服务端只下载有变化的文件，用 Git 的 blob SHA 校验内容后写入本地；不会整体替换目录。
-4. 覆盖前会把旧文件备份到 `.update/backups/<时间戳>/`，任一步失败会自动回滚。
-5. 更新完成后写入 `data/update-status.json`，检测到 pm2 / systemd 时自动退出并由管理器拉起；否则提示手动重启。
+3. 只下载有变化的文件，校验大小与 SHA 后写入暂存目录。
+4. 按策略写入：
+   - `inplace`：先备份原文件，再原子覆盖；失败自动回滚。
+   - `release`：以当前版本为基线构建新版本目录，写入并校验关键文件后切换 `current`；失败删除半成品，旧版本不受影响。
+5. 更新完成后写入 `data/update-status.json` 与审计日志 `data/update-log.json`。
+6. 重启方式按优先级选择：
+   - `launcher.js` + `UPDATE_ZERO_DOWNTIME=1`：通过 IPC 让 cluster 先拉起新 worker，就绪后再排空旧 worker，实现零停机；
+   - 检测到 pm2 / systemd：退出进程交给管理器拉起；
+   - 都没有：状态变为「等待重启」，需要手动重启。
+
+### 零停机示例
+
+```bash
+# pm2（推荐 fork 模式启动 launcher.js）
+UPDATE_ZERO_DOWNTIME=1 WORKERS=2 pm2 start launcher.js --name fintlink
+
+# systemd 的 ExecStart 同样改为 node launcher.js，并设置环境变量 UPDATE_ZERO_DOWNTIME=1
+```
+
+> 零停机依赖 cluster 共享端口与 `SESSION_SECRET`。若未固定密钥，`launcher.js` 会自动持久化；直接 `node server.js` 启动则仍会在重启后要求重新登录。
+>
+> 请使用 pm2 的 fork 模式（单实例）启动 `launcher.js`，不要同时启用 pm2 cluster 模式，否则多个 launcher 会各自监听同一端口导致冲突。
+
+### 删除旧文件
+
+更新器会把每次成功发布的文件清单写入 `.update/manifest.json`。下次更新时，远端已删除、且清单中记录过的文件会被备份后删除；用户自己添加的文件、`data/`、`www/uploads/`、`.env*`、日志和入口文件不会删除。需要保留旧文件时设置 `UPDATE_DELETE_STALE=0`。
 
 ### 安全与限制
 
 - 更新源固定为 `UPDATE_REPO` 指定的仓库，只通过 HTTPS 访问 GitHub，不能改成任意地址。
-- 始终不会覆盖 `data/`、`www/uploads/`、`.git/`、`node_modules/`、`.env*` 和日志文件，站点配置与上传图片不受影响。
+- 始终不会覆盖 `data/`、`www/uploads/`、`.git/`、`node_modules/`、`.update/`、`current`、`.env*` 和日志文件，站点配置与上传图片不受影响。
 - 默认跟随分支最新提交；发布版落后于分支时不会被用来降级。需要稳定版可设置 `UPDATE_SOURCE=release`。
 - 远端 `package.json` 版本低于当前版本时会阻止更新；可通过远端修正版本号后重新检查。
 - GitHub API 未认证限额为每小时 60 次；国内服务器若无法访问 GitHub，需要为 Node.js 进程配置代理（如 `HTTPS_PROXY`）。
-- 更新只新增或覆盖文件，不会删除远端已移除的旧文件；如需彻底清理，请手动处理。
-- 更新过程中进程被强制中断时，可从 `.update/backups/<时间戳>/` 取回被覆盖的文件。
+- 更新过程中进程被强制中断时，可就地更新可从 `.update/backups/<时间戳>/` 取回文件；蓝绿发布可直接把 `current` 指回旧版本目录后重启。
 - `.update/`、`data/update-status.json`、`data/update-log.json` 已加入 `.gitignore`，不会进入版本库。
+- 同一部署目录只允许一个更新任务（`.update/update.lock`），多实例共享目录时可避免并发覆盖。
 
 > 在线更新本质上允许远端代码在本机执行，请只使用可信仓库，并务必启用 TOTP。
 
@@ -194,6 +240,8 @@ $env:ENABLE_UPDATER='0'; $env:SESSION_SECRET='足够长的随机字符串'; node
 ## 数据与备份
 
 站点配置保存在 `data/site.json`，管理员账号与 TOTP 密钥保存在 `data/auth.json`，后台上传的图片保存在 `www/uploads/`。备份这两个文件并复制 `www/uploads/` 目录即可完整备份站点。
+
+> 蓝绿发布时程序代码位于 `.update/releases/<版本>/`，上述站点数据仍在部署根目录，不随版本变化；需要保留回滚能力时再备份 `.update/releases/`。
 
 > `data/auth.json` 已加入 `.gitignore`，**不要提交到 Git 仓库或公开分享**。它是明文密码哈希与 TOTP 密钥，泄露后等同于后台失守；如怀疑泄露，请立即修改密码并重置 TOTP。
 
@@ -235,4 +283,7 @@ $env:ENABLE_UPDATER='0'; $env:SESSION_SECRET='足够长的随机字符串'; node
 - 静态文件访问已做规范化检查（反斜杠、大小写、点段、符号链接），`data/`、`server.js`、`package.json`、隐藏文件均无法通过 HTTP 读取。
 - 已为页面设置 CSP、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` 等安全响应头；HTTPS 请求额外下发 HSTS。
 - 修改账号、密码或 TOTP 会立即使所有旧登录会话失效。
-- 使用 `pm2`、`systemd` 等工具守护 Node.js 进程。
+- 使用 `pm2`、`systemd` 等工具守护 Node.js 进程，入口建议使用 `launcher.js`：
+  - 普通部署：`pm2 start launcher.js --name fintlink`；
+  - 零停机：`UPDATE_ZERO_DOWNTIME=1 WORKERS=2 pm2 start launcher.js --name fintlink`。
+- 蓝绿发布需要 `launcher.js` 解析 `current`；直接 `node server.js` 时更新会拒绝 release 策略，避免覆盖了文件却仍运行旧代码。

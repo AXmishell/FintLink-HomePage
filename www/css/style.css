@@ -18,10 +18,14 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
-  /* 各视图内容高度不同：滚动条常驻，避免出现/消失时把固定导航栏横向挤动 */
-  overflow-y: scroll;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, .3) #0d1420;
+}
+
+/* 桌面端保持滚动条常驻，避免出现/消失时把固定导航栏横向挤动；
+   移动端由下方 App Shell 规则接管，避免文档本身变成滚动容器 */
+@media (min-width: 901px) {
+  html { overflow-y: scroll; }
 }
 
 /* 旧版 Chromium / Safari 滚动条配色，与深色背景保持一致 */
@@ -1568,6 +1572,45 @@ input:focus-visible {
 
 /* ============ 响应式 ============ */
 @media (max-width: 900px) {
+  /* 移动端 App Shell：锁住文档，只让 .page 内部滚动，
+     避免短屏/横屏时整页被上下拖动，也避免 iOS 弹性回弹 */
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  body {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    height: 100%;
+    /* 用 svh 锁定浏览器工具栏展开时的高度，避免文档滚动引起视口反复变化 */
+    height: 100svh;
+    min-height: 0;
+  }
+
+  .page {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* 首页在移动端也参与撑满：放得下时垂直居中，放不下时从顶部开始排布，
+     不会像 justify-content: center 那样把顶部内容裁到滚动区之外 */
+  #view-home:not([hidden]) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  #view-home .profile { margin-block: auto; }
+
   .nav-links { display: none; }
   .menu-btn { display: grid; }
   .nav-inner { gap: 12px; }
@@ -1631,6 +1674,149 @@ input:focus-visible {
 
 @media (max-width: 430px) {
   .brand-logo { height: 44px; }
+}
+
+/* 高度不足的移动端：压缩首页纵向留白，尽量让内容落在一屏内 */
+@media (max-width: 900px) and (max-height: 700px) {
+  .page {
+    padding-top: calc(var(--nav-h) + 20px);
+    padding-bottom: 18px;
+  }
+
+  .eyebrow { margin-bottom: 10px; }
+  .avatar-wrap { width: 88px; height: 88px; }
+  .avatar { font-size: 36px; }
+  .name { margin-top: 12px; font-size: 28px; }
+  .handle { margin-bottom: 12px; }
+  .socials { margin-bottom: 12px; }
+  .socials a { width: 36px; height: 36px; }
+  .desc { margin-bottom: 14px; line-height: 1.7; }
+  .url-pill { padding: 7px 16px; }
+
+  .footer { padding-top: 24px; }
+  .footer::before { margin-bottom: 12px; }
+  .footer-inner { gap: 8px 24px; }
+}
+
+/* 再矮一档（iPhone SE 等）：进一步收紧，目标是首页一屏放下 */
+@media (max-width: 900px) and (max-height: 620px) {
+  .page {
+    padding-top: calc(var(--nav-h) + 10px);
+    padding-bottom: 12px;
+  }
+
+  .eyebrow { margin-bottom: 6px; }
+  .avatar-wrap { width: 76px; height: 76px; }
+  .avatar { font-size: 32px; }
+  .name { margin-top: 8px; font-size: 26px; }
+  .handle { margin-bottom: 8px; }
+  .socials { margin-bottom: 8px; }
+  .desc { margin-bottom: 10px; line-height: 1.6; }
+
+  .footer { padding-top: 16px; }
+  .footer::before { margin-bottom: 8px; }
+  .footer-credit { font-size: 11px; }
+}
+
+/* 横屏且高度很矮：首页改为双栏，避免内容必须靠内部滚动才能看完 */
+@media (max-width: 900px) and (max-height: 520px) and (orientation: landscape) {
+  #view-home .profile {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-areas:
+      "avatar eyebrow"
+      "avatar name"
+      "avatar handle"
+      "avatar socials"
+      "avatar desc"
+      "avatar pill";
+    align-content: center;
+    align-items: start;
+    justify-items: start;
+    column-gap: 20px;
+    text-align: left;
+  }
+
+  #view-home .profile > .eyebrow {
+    grid-area: eyebrow;
+    align-self: end;
+    margin: 0 0 4px;
+  }
+
+  #view-home .profile > .avatar-wrap {
+    grid-area: avatar;
+    align-self: center;
+    width: 76px;
+    height: 76px;
+  }
+
+  #view-home .profile > .name {
+    grid-area: name;
+    margin: 0 0 2px;
+    font-size: 26px;
+  }
+
+  #view-home .profile > .handle {
+    grid-area: handle;
+    margin: 0 0 6px;
+  }
+
+  #view-home .profile > .socials {
+    grid-area: socials;
+    justify-content: flex-start;
+    margin-bottom: 6px;
+  }
+
+  #view-home .profile > .socials a {
+    width: 32px;
+    height: 32px;
+  }
+
+  #view-home .profile > .desc {
+    grid-area: desc;
+    margin: 0 0 6px;
+    line-height: 1.5;
+  }
+
+  #view-home .profile > .url-pill { grid-area: pill; }
+
+  .page {
+    padding-top: var(--nav-h);
+    padding-bottom: 8px;
+  }
+
+  .footer { padding-top: 8px; }
+  .footer::before { margin-bottom: 4px; }
+
+  /* 横屏下即使宽度 <640，页脚也保持单行，避免堆叠占满高度 */
+  .footer-inner {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+    text-align: left;
+  }
+
+  .footer-brand {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .footer-meta { justify-content: flex-start; }
+}
+
+/* 极矮横屏（如 iPhone SE 横屏）：进一步压缩，保证整页一屏 */
+@media (max-width: 900px) and (max-height: 360px) and (orientation: landscape) {
+  .page {
+    padding-bottom: 0;
+  }
+
+  .footer { padding-top: 4px; }
+  .footer::before { margin-bottom: 2px; }
+  .footer-copy { line-height: 1.5; }
+  /* 高度极限时优先保留版权与备案，隐藏背景视频署名 */
+  .footer-credit { display: none; }
 }
 
 /* 取消鼠标悬停位移，保持页面稳定 */

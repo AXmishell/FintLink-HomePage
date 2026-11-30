@@ -12,6 +12,7 @@ data/*.tmp
 data/update-status.json
 data/update-log.json
 .update/
+/current
 
 # 后台上传的图片（保留目录占位）
 www/uploads/*

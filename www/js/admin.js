@@ -481,10 +481,19 @@
       '<div class="update-card"><span class="update-label">当前版本</span><strong class="update-version">v' + esc(info.currentVersion) + '</strong></div>' +
       '<div class="update-card"><span class="update-label">更新来源</span><strong class="update-version">' + esc(info.repo) + '</strong></div>' +
       '<div class="update-card"><span class="update-label">进程守护</span><strong class="update-version">' + esc(info.supervisor || '未检测到') + '</strong></div>' +
+      '<div class="update-card"><span class="update-label">更新方式</span><strong class="update-version">' + (info.strategy === 'release' ? '蓝绿发布' : '就地覆盖') + '</strong></div>' +
+      '<div class="update-card"><span class="update-label">零停机</span><strong class="update-version">' + (info.zeroDowntime ? '已启用' : '未启用') + '</strong></div>' +
+      (info.release ? '<div class="update-card"><span class="update-label">当前版本目录</span><strong class="update-version">' + esc(info.release.id) + '</strong></div>' : '') +
     '</div>';
 
-    if (!info.supervisor) {
-      html += '<p class="hint">未检测到 pm2 / systemd，更新写入后不会自动重启，需要手动重启 Node 进程。</p>';
+    if (info.strategy === 'release' && !info.releaseReady) {
+      html += '<div class="update-card update-error">' +
+        '当前为蓝绿发布模式，但服务不是通过 <code>launcher.js</code> 启动，无法切换版本。请改用 <code>node launcher.js</code> 启动后重试。' +
+      '</div>';
+    }
+
+    if (!info.supervisor && !info.zeroDowntime) {
+      html += '<p class="hint">未检测到 pm2 / systemd，也未启用 launcher 零停机，更新写入后不会自动重启，需要手动重启 Node 进程。</p>';
     }
 
     html += '<div class="btn-row">' +
@@ -513,27 +522,36 @@
       } else if (!check.hasUpdate) {
         html += '<div class="update-card update-ok">已是最新版本，无需更新。</div>';
       } else {
+        var totalChanges = (check.changedCount || 0) + (check.deletedCount || 0);
         var fileList = '';
-        if (check.changed && check.changed.length) {
-          var shown = check.changed.slice(0, 50);
-          fileList = '<details><summary>查看变化的文件（' + check.changedCount + '）</summary>' +
+        var allFiles = (check.changed || []).concat(check.deleted || []);
+        if (allFiles.length) {
+          var shown = allFiles.slice(0, 50);
+          var statusLabels = { added: '新增', modified: '修改', deleted: '删除' };
+          fileList = '<details><summary>查看变化的文件（' + totalChanges + '）</summary>' +
             '<ul class="update-files">' +
               shown.map(function (file) {
-                return '<li><code>' + esc(file.path) + '</code><span>' + esc(file.status) + '</span></li>';
+                return '<li><code>' + esc(file.path) + '</code><span>' + esc(statusLabels[file.status] || file.status) + '</span></li>';
               }).join('') +
             '</ul>' +
+            (totalChanges > shown.length ? '<p class="hint">仅显示前 ' + shown.length + ' 个，共 ' + totalChanges + ' 个。</p>' : '') +
           '</details>';
         }
 
         html += '<div class="update-card">' +
-          '<p>发现 <strong>' + check.changedCount + '</strong> 个文件有变化。</p>' +
+          '<p>发现 <strong>' + totalChanges + '</strong> 个文件有变化' +
+            (check.deletedCount ? '（其中 ' + check.deletedCount + ' 个将被删除）' : '') + '。</p>' +
           fileList +
           (check.notes ? '<details open><summary>更新说明</summary><pre class="release-notes">' + esc(check.notes) + '</pre></details>' : '') +
         '</div>';
 
-        if (info.enabled) {
+        if (info.enabled && info.releaseReady !== false) {
           html += '<div class="section-block"><h3>确认更新</h3>' +
-            '<p class="hint">在线更新会以远端文件为准覆盖本地同名文件，并执行远端代码。请重新输入当前密码' +
+            '<p class="hint">' +
+              (info.strategy === 'release'
+                ? '新版本会先构建到独立目录，校验通过后切换 current，旧版本保留可人工回切。'
+                : '在线更新会以远端文件为准覆盖本地同名文件，并删除远端已移除、由更新器管理过的文件。') +
+              '更新会执行远端代码，请重新输入当前密码' +
               (account && account.totpEnabled ? '和动态验证码' : '') + '确认。</p>' +
             '<div class="grid-2">' +
               '<label class="field"><span>当前密码</span><input id="updatePassword" type="password" autocomplete="current-password"></label>' +
@@ -566,7 +584,9 @@
         '<div class="update-card ' + (classes[last.state] || '') + '">' +
           '<p><strong>' + esc(labels[last.state] || last.state) + '</strong>' +
             (last.to ? '：v' + esc(last.from || '?') + ' → v' + esc(last.to) : '') + '</p>' +
-          (last.files != null ? '<p class="hint">文件数：' + esc(last.files) + ' · 操作人：' + esc(last.operator || '—') + '</p>' : '') +
+          (last.files != null ? '<p class="hint">写入：' + esc(last.files) + ' 个文件' +
+            (last.deletedFiles ? ' · 删除：' + esc(last.deletedFiles) + ' 个' : '') +
+            ' · 操作人：' + esc(last.operator || '—') + '</p>' : '') +
           (last.message ? '<p class="hint">' + esc(last.message) + '</p>' : '') +
           '<p class="hint">' + esc(formatTime(last.finishedAt || last.startedAt)) + '</p>' +
         '</div>' +

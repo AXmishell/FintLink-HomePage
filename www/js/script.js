@@ -48,6 +48,7 @@
   var toastTimer = null;
 
   var views = Array.prototype.slice.call(document.querySelectorAll('.view'));
+  var page = document.querySelector('.page');
   var navDrops = Array.prototype.slice.call(document.querySelectorAll('.nav-drop'));
   var viewLinks = Array.prototype.slice.call(
     document.querySelectorAll('.nav-links a[data-view], .mobile-menu a[data-view]')
@@ -205,6 +206,8 @@
     }
 
     if (options.scroll === true || (changed && options.scroll !== false)) {
+      // 移动端文档本身被锁住，滚动发生在 .page 内部
+      if (page) page.scrollTop = 0;
       window.scrollTo(0, 0);
     }
   }
