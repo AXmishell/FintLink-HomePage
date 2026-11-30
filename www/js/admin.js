@@ -539,7 +539,7 @@
   function renderUpdateTab() {
     var info = updateStatus;
     var check = updateCheck;
-    var html = sectionHead('系统更新', '从 GitHub 检查并安装最新版本。更新前会自动备份，完成后由 pm2 / 宝塔重启服务。');
+    var html = sectionHead('系统更新', '从 GitHub 检查并安装最新版本。更新前会自动备份，完成后自动滚动重启（内置 launcher / pm2 / systemd / 宝塔守护）。');
 
     if (!info) {
       return html + '<div class="update-card"><p>正在读取更新状态…</p></div>';
@@ -554,7 +554,7 @@
     html += '<div class="update-grid">' +
       '<div class="update-card"><span class="update-label">当前版本</span><strong class="update-version">v' + esc(info.currentVersion) + '</strong></div>' +
       '<div class="update-card"><span class="update-label">更新来源</span><strong class="update-version">' + esc(info.repo) + '</strong></div>' +
-      '<div class="update-card"><span class="update-label">进程守护</span><strong class="update-version">' + esc(info.supervisor || '未检测到') + '</strong></div>' +
+      '<div class="update-card"><span class="update-label">进程守护</span><strong class="update-version">' + esc(info.supervisor || (info.zeroDowntime ? '内置 launcher' : '未检测到')) + '</strong></div>' +
       '<div class="update-card"><span class="update-label">更新方式</span><strong class="update-version">' + (info.strategy === 'release' ? '蓝绿发布' : '就地覆盖') + '</strong></div>' +
       '<div class="update-card"><span class="update-label">零停机</span><strong class="update-version">' + (info.zeroDowntime ? '已启用' : '未启用') + '</strong></div>' +
       (info.release ? '<div class="update-card"><span class="update-label">当前版本目录</span><strong class="update-version">' + esc(info.release.id) + '</strong></div>' : '') +
@@ -567,7 +567,9 @@
     }
 
     if (!info.supervisor && !info.zeroDowntime) {
-      html += '<p class="hint">未检测到 pm2 / systemd，也未启用 launcher 零停机，更新写入后不会自动重启，需要手动重启 Node 进程。</p>';
+      html += '<p class="hint">未检测到 pm2 / systemd，也未启用内置 launcher，更新写入后不会自动重启，需要手动重启 Node 进程。设置 <code>UPDATE_ZERO_DOWNTIME=1</code> 或移除 <code>UPDATE_ZERO_DOWNTIME=0</code> 后可自动重启。</p>';
+    } else if (info.zeroDowntime) {
+      html += '<p class="hint">更新完成后由内置 launcher 先启动新 worker，再排空旧 worker，无需外部守护或手动重启。</p>';
     }
 
     html += '<div class="btn-row">' +

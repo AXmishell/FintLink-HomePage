@@ -3,13 +3,16 @@
 /*
  * 稳定启动入口。
  *
- * - 默认：等价于 `node server.js`，只是多做了「解析 current 版本 + 固定会话密钥」；
- * - 设置 UPDATE_ZERO_DOWNTIME=1：用 Node cluster 启动多个 worker，更新完成后
- *   先拉起新代码的 worker，等其就绪再优雅关闭旧 worker，实现零停机滚动发布。
+ * - 默认：用 Node cluster 启动 worker（默认 1 个），更新完成后先拉起新代码的 worker，
+ *   等其就绪再优雅关闭旧 worker；不依赖 pm2 / systemd / 宝塔守护；
+ * - 设置 UPDATE_ZERO_DOWNTIME=0：退回单进程模式，等价于直接 require server.js，
+ *   更新后需要外部守护或手动重启。
  *
- * 推荐 pm2 / systemd 直接启动本文件：
+ * 推荐 pm2 / systemd / 宝塔直接启动本文件：
  *   pm2 start launcher.js --name fintlink
  *   node launcher.js
+ *
+ * 直接 `node server.js` 时，server.js 也会自动切换到本文件。
  */
 
 const crypto = require('node:crypto');
@@ -22,7 +25,8 @@ const release = require('./lib/release');
 
 const INSTALL_ROOT = path.resolve(__dirname);
 const WORKERS = Math.max(1, Math.min(16, Number(process.env.WORKERS) || 1));
-const ZERO_DOWNTIME = /^(1|true|yes|on)$/i.test(String(process.env.UPDATE_ZERO_DOWNTIME || ''));
+// 默认启用 cluster，更新后无需外部守护即可自动重启；显式设为 0 才退回单进程。
+const ZERO_DOWNTIME = !/^(0|false|no|off)$/i.test(String(process.env.UPDATE_ZERO_DOWNTIME || '').trim());
 const READY_TIMEOUT_MS = 20000;
 const DRAIN_TIMEOUT_MS = 15000;
 

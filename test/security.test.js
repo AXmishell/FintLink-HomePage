@@ -58,6 +58,7 @@ function seedTestData() {
   fs.cpSync(path.join(ROOT, 'www'), path.join(runRoot, 'www'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'lib'), path.join(runRoot, 'lib'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'server.js'), path.join(runRoot, 'server.js'));
+  fs.copyFileSync(path.join(ROOT, 'launcher.js'), path.join(runRoot, 'launcher.js'));
 
   const dataDir = path.join(runRoot, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -171,7 +172,8 @@ before(async function () {
   seedTestData();
   child = spawn(process.execPath, ['server.js'], {
     cwd: runRoot,
-    env: Object.assign({}, process.env, { PORT: String(PORT), HOST: '127.0.0.1' }),
+    // 测试关心 HTTP 行为，不用内置 cluster，避免 Windows 上清理子进程不稳定。
+    env: Object.assign({}, process.env, { PORT: String(PORT), HOST: '127.0.0.1', UPDATE_ZERO_DOWNTIME: '0' }),
     stdio: 'ignore'
   });
   await waitForServer();

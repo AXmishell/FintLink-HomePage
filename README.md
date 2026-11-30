@@ -12,7 +12,7 @@ node launcher.js
 npm start
 ```
 
-> `launcher.js` 是稳定启动入口：默认等价于 `node server.js`，同时支持蓝绿发布与零停机滚动重启。也可以继续用 `node server.js` 直接启动，但无法使用蓝绿发布。
+> `launcher.js` 是稳定启动入口：默认以 cluster（单 worker）运行，支持蓝绿发布与更新后自动滚动重启。`node server.js` 在检测不到外部守护时也会自动切换到同一套内置 launcher，因此宝塔「默认项目 / 传统项目」、nohup 等没有 pm2 / systemd 的环境同样可以在更新后自动拉起。
 
 启动后访问：
 
@@ -41,10 +41,11 @@ npm start
 | `UPDATE_REPO` | `AXmishell/FintLink-HomePage` | 更新来源仓库，格式为 `owner/repo`；一般无需修改 |
 | `UPDATE_BRANCH` | `main` | 默认跟随更新的分支 |
 | `UPDATE_SOURCE` | `branch` | 更新目标：`branch` 跟随分支最新提交；`release` 使用最新 Release 的 tag |
-| `UPDATE_STRATEGY` | `inplace` | `inplace` 逐文件覆盖；`release` 构建独立版本目录并切换 `current` 软链（蓝绿发布，需用 `launcher.js` 启动） |
+| `UPDATE_STRATEGY` | `inplace` | `inplace` 逐文件覆盖；`release` 构建独立版本目录并切换 `current` 软链（蓝绿发布，需要 launcher 启动器，`node server.js` 会自动使用内置 launcher） |
 | `UPDATE_DELETE_STALE` | 启用 | 设为 `0` / `false` / `no` / `off` 时不删除远端已移除的旧文件 |
-| `UPDATE_ZERO_DOWNTIME` | 未启用 | 以 `launcher.js` 启动并设为 `1` 时启用 cluster 滚动重启，更新期间不断服务 |
-| `WORKERS` | `1` | 零停机模式下 worker 数量，建议 1~4 |
+| `UPDATE_ZERO_DOWNTIME` | 启用 | 默认以 cluster 滚动重启（单 worker 也生效），不依赖 pm2 / systemd / 宝塔守护；设为 `0` / `false` / `no` / `off` 退回单进程，更新后需外部守护或手动重启 |
+| `WORKERS` | `1` | cluster 模式下的 worker 数量，建议 1~4 |
+| `FINTLINK_NO_LAUNCHER` | 未设置 | 设为 `1` 时禁止 `node server.js` 自动切换到内置 launcher，仅用于排查问题 |
 | `UPDATE_KEEP_RELEASES` | `5` | 蓝绿发布保留的历史版本数量 |
 | `GITHUB_TOKEN` | 未设置 | 可选。GitHub 未认证 API 限额为每小时 60 次，频繁检查更新时可配置只读 token |
 | `APP_GENERATED_DIR` | `data/generated` | 预生成静态首页的存放目录；蓝绿发布时默认随 `data/` 共享，一般无需修改 |
@@ -73,8 +74,8 @@ npm test
 
 ```text
 www.fintlink.cn/
-├── server.js             # 入口：路由、页面渲染与启动
-├── launcher.js           # 稳定启动入口：单进程兼容、蓝绿版本解析与 cluster 零停机
+├── server.js             # 入口：路由、页面渲染与启动；直接启动时自动使用内置 launcher
+├── launcher.js           # 启动器：cluster 滚动重启、蓝绿版本解析与内置守护
 ├── lib/                  # 服务端模块
 │   ├── paths.js          # 路径常量（支持共享 data/uploads 的蓝绿布局）
 │   ├── files.js          # 原子读写工具
@@ -159,7 +160,7 @@ www.fintlink.cn/
 
 ## 在线更新
 
-后台「系统更新」页可以从 GitHub 检查并安装新版本，适合由 pm2、systemd 或宝塔守护的部署环境。
+后台「系统更新」页可以从 GitHub 检查并安装新版本，适合由 pm2、systemd、宝塔守护或直接 `node server.js` / `node launcher.js` 启动的部署环境。默认使用内置 launcher 在进程内部滚动重启，即使没有 pm2 / systemd / 宝塔守护，更新完成后也会自动拉起新代码。
 
 ### 默认启用与关闭
 
@@ -176,7 +177,7 @@ $env:ENABLE_UPDATER='0'; $env:SESSION_SECRET='足够长的随机字符串'; node
 ```
 
 - 设为 `0` / `false` / `no` / `off` 时，「系统更新」只显示版本信息，不提供一键更新。
-- 建议同时固定 `SESSION_SECRET`。使用 `launcher.js` 且未设置时，会自动生成并保存到 `.update/session-secret`，多 worker 与重启后会话保持一致。
+- 建议同时固定 `SESSION_SECRET`。使用内置 launcher 且未设置时，会自动生成并保存到 `.update/session-secret`，多 worker 与重启后会话保持一致。
 
 ### 两种发布方式
 
@@ -185,7 +186,7 @@ $env:ENABLE_UPDATER='0'; $env:SESSION_SECRET='足够长的随机字符串'; node
 | 就地覆盖 | `UPDATE_STRATEGY=inplace`（默认） | 只覆盖有变化的文件，旧文件备份到 `.update/backups/<时间戳>/` |
 | 蓝绿发布 | `UPDATE_STRATEGY=release` | 把新版本完整构建到 `.update/releases/<版本>/`，校验通过后原子切换 `current` 软链，旧版本保留可回切 |
 
-蓝绿发布必须用 `launcher.js` 启动：`launcher.js` 每次启动/重启都会解析 `current`，worker 从当前版本目录运行，而 `data/` 与 `www/uploads/` 始终指向部署根目录，不会随版本复制。
+蓝绿发布必须由 launcher 启动：`launcher.js` 每次启动/重启都会解析 `current`，worker 从当前版本目录运行，而 `data/` 与 `www/uploads/` 始终指向部署根目录，不会随版本复制。直接 `node server.js` 时，如果没有显式关闭内置 launcher，也会自动切换到这套逻辑。
 
 ### 工作方式
 
@@ -197,22 +198,35 @@ $env:ENABLE_UPDATER='0'; $env:SESSION_SECRET='足够长的随机字符串'; node
    - `release`：以当前版本为基线构建新版本目录，写入并校验关键文件后切换 `current`；失败删除半成品，旧版本不受影响。
 5. 更新完成后写入 `data/update-status.json` 与审计日志 `data/update-log.json`。
 6. 重启方式按优先级选择：
-   - `launcher.js` + `UPDATE_ZERO_DOWNTIME=1`：通过 IPC 让 cluster 先拉起新 worker，就绪后再排空旧 worker，实现零停机；
-   - 检测到 pm2 / systemd：退出进程交给管理器拉起；
-   - 都没有：状态变为「等待重启」，需要手动重启。
+   - 内置 launcher（默认，`UPDATE_ZERO_DOWNTIME` 未关闭）：worker 通过 IPC 通知 launcher，先拉起新代码的 worker，就绪后再排空旧 worker；**不需要 pm2 / systemd / 宝塔守护**；
+   - 显式 `UPDATE_ZERO_DOWNTIME=0` 且检测到 pm2 / systemd：退出进程交给管理器拉起；
+   - 以上都没有：状态变为「等待重启」，需要手动重启。
+
+### 宝塔非 PM2 / 无守护环境
+
+宝塔「默认项目」「传统项目」、`nohup node server.js &` 等场景不需要额外配置：
+
+- 启动命令填 `node server.js` 或 `node launcher.js` 均可；
+- 默认会以 cluster（单 worker）运行，后台一键更新完成后由 launcher 自行替换 worker，宝塔项目列表里的主进程始终保持运行；
+- Node 版本需要 24 或更高；
+- 如果使用 pm2，请保持 fork 模式单实例，不要同时开启 pm2 cluster，否则多个 launcher 会争抢同一端口；
+- 想退回原来的单进程行为（更新后需手动重启），设置 `UPDATE_ZERO_DOWNTIME=0`。
 
 ### 零停机示例
 
 ```bash
-# pm2（推荐 fork 模式启动 launcher.js）
-UPDATE_ZERO_DOWNTIME=1 WORKERS=2 pm2 start launcher.js --name fintlink
+# 默认即为 cluster 滚动重启，WORKERS 可按需要增加
+WORKERS=2 pm2 start launcher.js --name fintlink
 
-# systemd 的 ExecStart 同样改为 node launcher.js，并设置环境变量 UPDATE_ZERO_DOWNTIME=1
+# 直接启动（宝塔默认项目、nohup 等）同样生效
+WORKERS=2 node server.js
+
+# systemd 的 ExecStart 使用 node launcher.js 即可，无需额外变量
 ```
 
-> 零停机依赖 cluster 共享端口与 `SESSION_SECRET`。若未固定密钥，`launcher.js` 会自动持久化；直接 `node server.js` 启动则仍会在重启后要求重新登录。
+> 滚动重启依赖 cluster 共享端口与 `SESSION_SECRET`。若未固定密钥，`launcher.js` 会自动持久化；显式 `UPDATE_ZERO_DOWNTIME=0` 退回单进程时，重启后仍会要求重新登录。
 >
-> 请使用 pm2 的 fork 模式（单实例）启动 `launcher.js`，不要同时启用 pm2 cluster 模式，否则多个 launcher 会各自监听同一端口导致冲突。
+> 请使用 pm2 的 fork 模式（单实例）启动，不要同时启用 pm2 cluster 模式，否则多个 launcher 会各自监听同一端口导致冲突。
 
 ### 删除旧文件
 
@@ -291,7 +305,8 @@ UPDATE_ZERO_DOWNTIME=1 WORKERS=2 pm2 start launcher.js --name fintlink
 - 静态文件访问已做规范化检查（反斜杠、大小写、点段、符号链接），`data/`、`server.js`、`package.json`、隐藏文件均无法通过 HTTP 读取。
 - 已为页面设置 CSP、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` 等安全响应头；HTTPS 请求额外下发 HSTS。
 - 修改账号、密码或 TOTP 会立即使所有旧登录会话失效。
-- 使用 `pm2`、`systemd` 等工具守护 Node.js 进程，入口建议使用 `launcher.js`：
-  - 普通部署：`pm2 start launcher.js --name fintlink`；
-  - 零停机：`UPDATE_ZERO_DOWNTIME=1 WORKERS=2 pm2 start launcher.js --name fintlink`。
-- 蓝绿发布需要 `launcher.js` 解析 `current`；直接 `node server.js` 时更新会拒绝 release 策略，避免覆盖了文件却仍运行旧代码。
+- 使用 `pm2`、`systemd`、宝塔守护，或直接 `node server.js` / `node launcher.js` 启动均可：
+  - 内置 launcher 默认启用 cluster，更新后自动滚动重启，不依赖外部守护；
+  - pm2 普通部署：`pm2 start launcher.js --name fintlink`；
+  - pm2 多 worker：`WORKERS=2 pm2 start launcher.js --name fintlink`（保持 fork 模式单实例）。
+- 蓝绿发布需要 launcher 解析 `current`；默认情况下 `node server.js` 也会自动进入内置 launcher。只有显式设置 `UPDATE_ZERO_DOWNTIME=0` 或 `FINTLINK_NO_LAUNCHER=1` 时才会退回纯单进程，此时更新会拒绝 release 策略。

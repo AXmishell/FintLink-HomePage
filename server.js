@@ -6,6 +6,33 @@ const fsp = fs.promises;
 const path = require('node:path');
 const cluster = require('node:cluster');
 
+/*
+ * 兜底自启动：
+ * 宝塔「默认项目 / 传统项目」、nohup、直接 `node server.js` 等没有 pm2 / systemd 的环境，
+ * 直接启动本文件时自动切到内置 launcher（cluster 单 worker）。这样更新完成后由 launcher
+ * 自行滚动替换 worker，不再依赖外部守护拉起进程。
+ *
+ * 关闭方式：UPDATE_ZERO_DOWNTIME=0（退回单进程，更新后需手动重启）
+ *           或 FINTLINK_NO_LAUNCHER=1（完全不使用内置 launcher）
+ */
+function builtinLauncherDisabled() {
+  if (/^(0|false|no|off)$/i.test(String(process.env.UPDATE_ZERO_DOWNTIME || '').trim())) return true;
+  return /^(1|true|yes|on)$/i.test(String(process.env.FINTLINK_NO_LAUNCHER || '').trim());
+}
+
+if (require.main === module &&
+    cluster.isPrimary &&
+    process.env.FINTLINK_LAUNCHER !== '1' &&
+    !builtinLauncherDisabled()) {
+  try {
+    console.log('[server] 未检测到外部守护，使用内置 launcher 启动（更新后自动重启）');
+    require('./launcher');
+    return;
+  } catch (err) {
+    console.warn('[server] 内置 launcher 不可用，继续以单进程运行：' + err.message);
+  }
+}
+
 const { WWW_ROOT, DATA_FILE } = require('./lib/paths');
 const { TRUST_PROXY, json, text, sendHtml, isSameOrigin, securityHeadersFor } = require('./lib/http');
 const { readConfig } = require('./lib/config');
