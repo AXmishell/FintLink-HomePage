@@ -8,6 +8,7 @@
   var usernameInput = document.getElementById('username');
   var passwordInput = document.getElementById('password');
   var loginTotpInput = document.getElementById('totp');
+  var totpField = document.getElementById('totpField');
   var loginError = document.getElementById('loginError');
   var saveBtn = document.getElementById('saveBtn');
   var logoutBtn = document.getElementById('logoutBtn');
@@ -19,6 +20,9 @@
 
   var state = null;
   var account = null;
+  var updateStatus = null;
+  var updateCheck = null;
+  var updatePolling = null;
   var currentTab = 'site';
   var loggedIn = false;
   var dirty = false;
@@ -95,6 +99,13 @@
     loginError.hidden = !message;
   }
 
+  // 验证码框默认隐藏；账号密码通过且服务端提示需要 TOTP 时才显示。
+  function showLoginTotpField(visible) {
+    if (!totpField) return;
+    totpField.hidden = !visible;
+    if (!visible) loginTotpInput.value = '';
+  }
+
   async function api(url, options) {
     options = options || {};
     var response = await fetch(url, {
@@ -112,6 +123,7 @@
     if (!response.ok) {
       var error = new Error((data && data.error) || '请求失败');
       error.status = response.status;
+      error.totpRequired = Boolean(data && data.totpRequired);
       throw error;
     }
     return data;
@@ -393,6 +405,18 @@
     }
 
     var status = account.totpEnabled ? '已启用' : '未启用';
+    var secretBlock = account.totpEnabled
+      ? '<p class="hint">TOTP 已启用，密钥与 otpauth 链接已隐藏。如需更换密钥，请使用下方「重新生成 TOTP 密钥」；重置会先停用 TOTP。</p>'
+      : '<p class="hint">每次刷新后台都会生成新的待启用密钥，请以当前显示的密钥为准。在 Google Authenticator、Microsoft Authenticator 等 App 中手动添加密钥，或复制 otpauth 链接生成二维码。</p>' +
+        '<div class="grid-2">' +
+          '<label class="field"><span>TOTP 密钥</span><input id="totpSecret" readonly value="' + esc(account.totpSecret || '') + '"></label>' +
+          '<label class="field"><span>otpauth 链接</span><input id="totpUri" readonly value="' + esc(account.otpauthUri || '') + '"></label>' +
+        '</div>' +
+        '<div class="btn-row">' +
+          '<button type="button" class="btn ghost" data-copy="totpSecret">复制密钥</button>' +
+          '<button type="button" class="btn ghost" data-copy="totpUri">复制链接</button>' +
+        '</div>';
+
     var totpAction = account.totpEnabled
       ? '<div class="grid-2">' +
           '<label class="field"><span>当前密码</span><input id="totpPassword" type="password" autocomplete="current-password"></label>' +
@@ -404,7 +428,11 @@
           '<label class="field"><span>当前密码</span><input id="totpPassword" type="password" autocomplete="current-password"></label>' +
           '<label class="field"><span>6 位动态验证码</span><input id="totpCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位数字"></label>' +
         '</div>' +
-        '<div class="btn-row"><button type="button" class="btn primary" data-account-action="enable-totp">启用 TOTP</button></div>';
+        '<div class="btn-row">' +
+          '<button type="button" class="btn" data-account-action="reset-totp">重新生成密钥</button>' +
+          '<button type="button" class="btn primary" data-account-action="enable-totp">启用 TOTP</button>' +
+        '</div>' +
+        '<p class="hint">重新生成密钥只需要当前密码；启用时还需要输入新密钥生成的 6 位验证码。</p>';
 
     return sectionHead('账号安全', '修改管理员账号与密码，并启用 TOTP 两步验证。') +
       '<div class="section-block">' +
@@ -422,17 +450,240 @@
       '</div>' +
       '<div class="section-block">' +
         '<h3>TOTP 两步验证 <span class="status-text">当前：' + status + '</span></h3>' +
-        '<p class="hint">在 Google Authenticator、Microsoft Authenticator 等 App 中手动添加密钥，或复制 otpauth 链接生成二维码。</p>' +
-        '<div class="grid-2">' +
-          '<label class="field"><span>TOTP 密钥</span><input id="totpSecret" readonly value="' + esc(account.totpSecret) + '"></label>' +
-          '<label class="field"><span>otpauth 链接</span><input id="totpUri" readonly value="' + esc(account.otpauthUri) + '"></label>' +
-        '</div>' +
-        '<div class="btn-row">' +
-          '<button type="button" class="btn ghost" data-copy="totpSecret">复制密钥</button>' +
-          '<button type="button" class="btn ghost" data-copy="totpUri">复制链接</button>' +
-        '</div>' +
+        secretBlock +
         totpAction +
       '</div>';
+  }
+
+  function formatTime(value) {
+    if (!value) return '';
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return String(value);
+    return date.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  function renderUpdateTab() {
+    var info = updateStatus;
+    var check = updateCheck;
+    var html = sectionHead('系统更新', '从 GitHub 检查并安装最新版本。更新前会自动备份，完成后由 pm2 / 宝塔重启服务。');
+
+    if (!info) {
+      return html + '<div class="update-card"><p>正在读取更新状态…</p></div>';
+    }
+
+    if (!info.enabled) {
+      html += '<div class="update-card update-warn">' +
+        '在线更新已关闭。移除环境变量 <code>ENABLE_UPDATER=0</code> 或设为 <code>1</code> 后重启服务即可恢复。' +
+      '</div>';
+    }
+
+    html += '<div class="update-grid">' +
+      '<div class="update-card"><span class="update-label">当前版本</span><strong class="update-version">v' + esc(info.currentVersion) + '</strong></div>' +
+      '<div class="update-card"><span class="update-label">更新来源</span><strong class="update-version">' + esc(info.repo) + '</strong></div>' +
+      '<div class="update-card"><span class="update-label">进程守护</span><strong class="update-version">' + esc(info.supervisor || '未检测到') + '</strong></div>' +
+    '</div>';
+
+    if (!info.supervisor) {
+      html += '<p class="hint">未检测到 pm2 / systemd，更新写入后不会自动重启，需要手动重启 Node 进程。</p>';
+    }
+
+    html += '<div class="btn-row">' +
+      '<button type="button" class="btn primary" data-update-action="check"' + (info.running ? ' disabled' : '') + '>检查更新</button>' +
+      (check && check.htmlUrl ? '<a class="btn ghost" href="' + esc(check.htmlUrl) + '" target="_blank" rel="noopener">查看 Release ↗</a>' : '') +
+    '</div>';
+
+    if (info.running) {
+      html += '<div class="update-card update-running">' +
+        '<span class="loading-spinner" aria-hidden="true"></span> 正在更新，请勿关闭页面…' +
+      '</div>';
+    }
+
+    if (check) {
+      html += '<div class="section-block"><h3>最新版本</h3>' +
+        '<p class="hint">' +
+          esc(check.latestVersion ? ('v' + check.latestVersion) : check.latestShort) +
+          ' · ' + esc(check.latestShort) +
+          ' · 检查于 ' + esc(formatTime(check.checkedAt)) +
+        '</p>';
+
+      if (check.downgrade) {
+        html += '<div class="update-card update-warn">远端版本（' +
+          esc(check.latestVersion ? ('v' + check.latestVersion) : check.latestShort) +
+          '）低于当前版本 v' + esc(check.currentVersion) + '，已阻止自动降级。请确认远端分支或 tag 是否正确。</div>';
+      } else if (!check.hasUpdate) {
+        html += '<div class="update-card update-ok">已是最新版本，无需更新。</div>';
+      } else {
+        var fileList = '';
+        if (check.changed && check.changed.length) {
+          var shown = check.changed.slice(0, 50);
+          fileList = '<details><summary>查看变化的文件（' + check.changedCount + '）</summary>' +
+            '<ul class="update-files">' +
+              shown.map(function (file) {
+                return '<li><code>' + esc(file.path) + '</code><span>' + esc(file.status) + '</span></li>';
+              }).join('') +
+            '</ul>' +
+          '</details>';
+        }
+
+        html += '<div class="update-card">' +
+          '<p>发现 <strong>' + check.changedCount + '</strong> 个文件有变化。</p>' +
+          fileList +
+          (check.notes ? '<details open><summary>更新说明</summary><pre class="release-notes">' + esc(check.notes) + '</pre></details>' : '') +
+        '</div>';
+
+        if (info.enabled) {
+          html += '<div class="section-block"><h3>确认更新</h3>' +
+            '<p class="hint">在线更新会以远端文件为准覆盖本地同名文件，并执行远端代码。请重新输入当前密码' +
+              (account && account.totpEnabled ? '和动态验证码' : '') + '确认。</p>' +
+            '<div class="grid-2">' +
+              '<label class="field"><span>当前密码</span><input id="updatePassword" type="password" autocomplete="current-password"></label>' +
+              (account && account.totpEnabled
+                ? '<label class="field"><span>动态验证码</span><input id="updateTotp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位数字"></label>'
+                : '') +
+            '</div>' +
+            '<div class="btn-row"><button type="button" class="btn primary" data-update-action="apply"' +
+              (info.running ? ' disabled' : '') + '>立即更新到 ' + esc(check.latestVersion ? ('v' + check.latestVersion) : check.latestShort) + '</button></div>' +
+          '</div>';
+        }
+      }
+    }
+
+    var last = info.last;
+    if (last && last.state) {
+      var labels = {
+        done: '更新成功',
+        failed: '更新失败',
+        'restart-required': '已更新，等待重启',
+        updating: '更新进行中'
+      };
+      var classes = {
+        done: 'update-ok',
+        failed: 'update-error',
+        'restart-required': 'update-warn',
+        updating: 'update-running'
+      };
+      html += '<div class="section-block"><h3>最近一次更新</h3>' +
+        '<div class="update-card ' + (classes[last.state] || '') + '">' +
+          '<p><strong>' + esc(labels[last.state] || last.state) + '</strong>' +
+            (last.to ? '：v' + esc(last.from || '?') + ' → v' + esc(last.to) : '') + '</p>' +
+          (last.files != null ? '<p class="hint">文件数：' + esc(last.files) + ' · 操作人：' + esc(last.operator || '—') + '</p>' : '') +
+          (last.message ? '<p class="hint">' + esc(last.message) + '</p>' : '') +
+          '<p class="hint">' + esc(formatTime(last.finishedAt || last.startedAt)) + '</p>' +
+        '</div>' +
+      '</div>';
+    }
+
+    return html;
+  }
+
+  async function refreshUpdateStatus() {
+    updateStatus = await api('/api/admin/update/status');
+    if (updateStatus.running) startUpdatePolling();
+    return updateStatus;
+  }
+
+  async function loadUpdateStatus() {
+    try {
+      await refreshUpdateStatus();
+    } catch (error) {
+      if (error.status === 401) {
+        showLogin();
+        showToast('登录已过期，请重新登录');
+        return;
+      }
+    }
+    if (currentTab === 'update') renderTab();
+  }
+
+  function stopUpdatePolling() {
+    if (updatePolling) {
+      clearInterval(updatePolling);
+      updatePolling = null;
+    }
+  }
+
+  function startUpdatePolling() {
+    if (updatePolling) return;
+    var failures = 0;
+    updatePolling = setInterval(async function () {
+      try {
+        updateStatus = await api('/api/admin/update/status');
+        failures = 0;
+        if (!updateStatus.running) {
+          stopUpdatePolling();
+          updateCheck = null;
+        }
+        if (currentTab === 'update') renderTab();
+      } catch (error) {
+        if (error.status === 401) {
+          stopUpdatePolling();
+          showLogin();
+          showToast('服务已重启，请重新登录');
+          return;
+        }
+        failures += 1;
+        if (failures >= 20) {
+          stopUpdatePolling();
+          showToast('无法获取更新状态，请刷新页面查看结果');
+        }
+      }
+    }, 1500);
+  }
+
+  async function handleUpdateAction(action) {
+    if (!updateStatus) return;
+
+    if (action === 'check') {
+      var checkButton = editorPanel.querySelector('[data-update-action="check"]');
+      if (checkButton) {
+        checkButton.disabled = true;
+        checkButton.textContent = '检查中…';
+      }
+      try {
+        updateCheck = await api('/api/admin/update/check', { method: 'POST', body: '{}' });
+        await refreshUpdateStatus();
+        showToast(updateCheck.hasUpdate ? '发现新版本' : '已是最新版本');
+      } catch (error) {
+        handleAccountError(error);
+      } finally {
+        if (currentTab === 'update') renderTab();
+      }
+      return;
+    }
+
+    if (action === 'apply') {
+      if (!updateCheck || !updateCheck.hasUpdate) return;
+      var password = inputValue('updatePassword');
+      var totp = inputValue('updateTotp');
+      if (!password) {
+        showToast('请输入当前密码');
+        return;
+      }
+      if (account && account.totpEnabled && !totp) {
+        showToast('请输入动态验证码');
+        return;
+      }
+      var target = updateCheck.latestVersion ? ('v' + updateCheck.latestVersion) : updateCheck.latestShort;
+      if (!window.confirm('确定更新到 ' + target + ' 吗？更新后服务会短暂重启。')) return;
+
+      try {
+        await api('/api/admin/update/apply', {
+          method: 'POST',
+          body: JSON.stringify({
+            password: password,
+            totp: totp,
+            commit: updateCheck.latestCommit,
+            version: updateCheck.latestVersion
+          })
+        });
+        updateStatus = Object.assign({}, updateStatus, { running: true });
+        showToast('已开始更新，请稍候…');
+        if (currentTab === 'update') renderTab();
+        startUpdatePolling();
+      } catch (error) {
+        handleAccountError(error);
+      }
+    }
   }
 
   function renderTab() {
@@ -444,7 +695,8 @@
       sites: renderSitesTab,
       tools: renderToolsTab,
       friends: renderFriendsTab,
-      account: renderAccountTab
+      account: renderAccountTab,
+      update: renderUpdateTab
     };
     editorPanel.innerHTML = (renderers[currentTab] || renderSiteTab)();
     bindInputs();
@@ -632,6 +884,12 @@
       return;
     }
 
+    var updateAction = event.target.closest('[data-update-action]');
+    if (updateAction) {
+      handleUpdateAction(updateAction.dataset.updateAction);
+      return;
+    }
+
     var copyButton = event.target.closest('[data-copy]');
     if (copyButton) {
       copyField(copyButton.dataset.copy);
@@ -724,6 +982,15 @@
     }
   }
 
+  function applyAccountResponse(response) {
+    account = Object.assign({}, account, response);
+    delete account.ok;
+    if (account.totpEnabled) {
+      delete account.totpSecret;
+      delete account.otpauthUri;
+    }
+  }
+
   async function handleAccountAction(action) {
     if (!account) return;
 
@@ -757,8 +1024,7 @@
             totp: totp
           })
         });
-        account = Object.assign({}, account, result);
-        delete account.ok;
+        applyAccountResponse(result);
         renderTab();
         showToast('账号设置已保存');
       } catch (error) {
@@ -770,13 +1036,14 @@
     if (action === 'enable-totp' || action === 'reset-totp') {
       var password = inputValue('totpPassword');
       var code = inputValue('totpCode');
+      var requiresCode = action === 'enable-totp' || account.totpEnabled;
 
       if (!password) {
         showToast('请输入当前密码');
         return;
       }
-      if (!code) {
-        showToast(account.totpEnabled ? '请输入当前动态验证码' : '请输入 6 位动态验证码');
+      if (requiresCode && !code) {
+        showToast(account.totpEnabled ? '请输入当前动态验证码' : '请输入新密钥生成的 6 位验证码');
         return;
       }
 
@@ -785,12 +1052,11 @@
           '/api/admin/account/totp/' + (action === 'enable-totp' ? 'enable' : 'reset'),
           { method: 'POST', body: JSON.stringify({ password: password, code: code }) }
         );
-        account = Object.assign({}, account, response);
-        delete account.ok;
+        applyAccountResponse(response);
         renderTab();
         showToast(
           action === 'enable-totp'
-            ? 'TOTP 已启用，下次登录需要输入验证码'
+            ? 'TOTP 已启用，密钥已隐藏，下次登录需要输入验证码'
             : '已生成新的 TOTP 密钥，请重新添加并启用'
         );
       } catch (error) {
@@ -815,10 +1081,14 @@
         })
       });
       passwordInput.value = '';
-      loginTotpInput.value = '';
+      showLoginTotpField(false);
       await openEditor();
       showToast('登录成功');
     } catch (error) {
+      if (error.totpRequired) {
+        showLoginTotpField(true);
+        loginTotpInput.focus();
+      }
       setLoginError(error.message || '登录失败');
     } finally {
       button.disabled = false;
@@ -833,6 +1103,15 @@
     ]);
     state = results[0];
     account = results[1];
+    if (!account.totpEnabled) {
+      try {
+        // 未启用时，每次进入后台都轮换待配置密钥；失败时保留原密钥继续使用。
+        account = await api('/api/admin/account/totp/refresh', { method: 'POST', body: '{}' });
+      } catch (error) {
+        showToast(error.message || '刷新 TOTP 密钥失败');
+      }
+    }
+    updateCheck = null;
     loggedIn = true;
     dirty = false;
     authLoading.hidden = true;
@@ -843,6 +1122,7 @@
     saveStatus.textContent = '';
     setActiveTab(currentTab);
     renderTab();
+    if (currentTab === 'update') loadUpdateStatus();
   }
 
   function showLogin() {
@@ -850,12 +1130,16 @@
     dirty = false;
     state = null;
     account = null;
+    updateStatus = null;
+    updateCheck = null;
+    stopUpdatePolling();
     authLoading.hidden = true;
     loginView.hidden = false;
     editorView.hidden = true;
     saveBtn.hidden = true;
     logoutBtn.hidden = true;
     saveStatus.textContent = '';
+    showLoginTotpField(false);
     setLoginError('');
   }
 
@@ -902,6 +1186,7 @@
     setActiveTab(currentTab);
     renderTab();
     alignEditorTop();
+    if (currentTab === 'update') loadUpdateStatus();
   });
 
   editorPanel.addEventListener('click', handleEditorClick);

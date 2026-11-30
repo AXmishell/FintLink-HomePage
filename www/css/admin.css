@@ -553,6 +553,118 @@ button { cursor: pointer; }
   text-align: center;
 }
 
+/* 在线更新 */
+.update-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.update-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+.update-card p {
+  margin: 0 0 8px;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.update-card p:last-child { margin-bottom: 0; }
+
+.update-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.update-version {
+  display: block;
+  color: var(--text);
+  font-size: 16px;
+  word-break: break-all;
+}
+
+.update-warn {
+  border-color: #f2d08a;
+  background: #fffaf0;
+  color: #8a5a00;
+}
+
+.update-ok {
+  border-color: #b7e4c7;
+  background: #f3fbf5;
+  color: #146c2e;
+}
+
+.update-error {
+  border-color: #f9b7b1;
+  background: #fef3f2;
+  color: var(--danger);
+}
+
+.update-running {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  border-color: #a9c9e8;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: 13px;
+}
+
+.update-card details { margin-top: 10px; }
+
+.update-card summary {
+  color: var(--accent);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.release-notes {
+  margin: 10px 0 0;
+  padding: 12px;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--text-soft);
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.update-files {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+.update-files li { margin: 2px 0; }
+
+.update-files code,
+.update-card code {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  font-family: "Cascadia Code", "SFMono-Regular", Consolas, Menlo, monospace;
+  font-size: 12px;
+}
+
+.update-files span {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
 /* 提示条 */
 .toast {
   position: fixed;
@@ -597,7 +709,8 @@ button { cursor: pointer; }
   .top-actions .btn { min-height: 34px; padding: 5px 10px; font-size: 12.5px; }
   .save-status { display: none; }
   .grid-2,
-  .grid-3 { grid-template-columns: 1fr; }
+  .grid-3,
+  .update-grid { grid-template-columns: 1fr; }
   .main { padding-top: 20px; }
   .login-card { padding: 26px 20px 22px; }
   .item-card { padding: 13px; }

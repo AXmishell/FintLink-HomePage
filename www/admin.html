@@ -42,8 +42,8 @@
           <span>管理员密码</span>
           <input type="password" id="password" autocomplete="current-password" placeholder="请输入密码" required>
         </label>
-        <label class="field">
-          <span>动态验证码 <em>（启用 TOTP 后必填）</em></span>
+        <label class="field" id="totpField" hidden>
+          <span>动态验证码</span>
           <input type="text" id="totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位数字">
         </label>
         <button class="btn primary wide" type="submit">登录</button>
@@ -61,6 +61,7 @@
         <button type="button" class="tab" data-tab="tools">常用工具</button>
         <button type="button" class="tab" data-tab="friends">友情链接</button>
         <button type="button" class="tab" data-tab="account">账号安全</button>
+        <button type="button" class="tab" data-tab="update">系统更新</button>
       </nav>
       <div class="panel" id="editorPanel"></div>
     </section>

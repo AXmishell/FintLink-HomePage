@@ -8,6 +8,11 @@ data/auth.json
 data/*.tmp
 *.tmp
 
+# 在线更新：状态、日志与本地备份
+data/update-status.json
+data/update-log.json
+.update/
+
 # 后台上传的图片（保留目录占位）
 www/uploads/*
 !www/uploads/.gitkeep
@@ -15,6 +20,7 @@ www/uploads/*
 # 环境变量与日志
 .env
 .env.*
+!.env.example
 *.log
 
 # 系统文件

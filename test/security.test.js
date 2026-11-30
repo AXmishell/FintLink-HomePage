@@ -15,9 +15,43 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const TEST_USERNAME = 'admin';
 const TEST_PASSWORD = 'test-password-123';
 const TEST_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 let child;
 let runRoot;
+
+function decodeBase32(input) {
+  const clean = String(input || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (const char of clean) {
+    value = (value << 5) | BASE32_ALPHABET.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function totpCode(secret, step) {
+  const buffer = Buffer.alloc(8);
+  buffer.writeBigUInt64BE(BigInt(step));
+  const digest = crypto.createHmac('sha1', decodeBase32(secret)).update(buffer).digest();
+  const offset = digest[digest.length - 1] & 15;
+  const binary =
+    ((digest[offset] & 127) << 24) |
+    ((digest[offset + 1] & 255) << 16) |
+    ((digest[offset + 2] & 255) << 8) |
+    (digest[offset + 3] & 255);
+  return String(binary % 1000000).padStart(6, '0');
+}
+
+function currentTotp(secret) {
+  return totpCode(secret, Math.floor(Date.now() / 30000));
+}
 
 function seedTestData() {
   runRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fintlink-test-'));
@@ -454,4 +488,130 @@ test('别名域名配置会校验并归一化为小写', async function () {
     body: JSON.stringify(config)
   });
   await logout(cookie);
+});
+
+test('TOTP 未启用时可轮换密钥，启用后隐藏密钥并保持当前会话', async function () {
+  let cookie = await login();
+
+  const initialResponse = await fetch(BASE + '/api/admin/account', { headers: { Cookie: cookie } });
+  assert.equal(initialResponse.status, 200);
+  const initial = await initialResponse.json();
+  assert.equal(initial.totpEnabled, false);
+  assert.equal(initial.totpSecret, TEST_TOTP_SECRET);
+  assert.ok(initial.otpauthUri);
+
+  const refreshResponse = await fetch(BASE + '/api/admin/account/totp/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: '{}'
+  });
+  assert.equal(refreshResponse.status, 200);
+  const refreshed = await refreshResponse.json();
+  assert.equal(refreshed.totpEnabled, false);
+  assert.notEqual(refreshed.totpSecret, initial.totpSecret, '刷新后台时应轮换未启用的密钥');
+
+  const afterRefresh = await fetch(BASE + '/api/admin/account', { headers: { Cookie: cookie } });
+  assert.equal(afterRefresh.status, 200, '轮换待配置密钥不应使当前会话失效');
+  const afterRefreshAccount = await afterRefresh.json();
+  assert.equal(afterRefreshAccount.totpSecret, refreshed.totpSecret, '普通读取不应再次轮换密钥');
+
+  const resetResponse = await fetch(BASE + '/api/admin/account/totp/reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({ password: TEST_PASSWORD })
+  });
+  assert.equal(resetResponse.status, 200);
+  const resetAccount = await resetResponse.json();
+  assert.equal(resetAccount.totpEnabled, false);
+  assert.notEqual(resetAccount.totpSecret, refreshed.totpSecret, '重新生成密钥也应轮换');
+
+  const resetCookie = (resetResponse.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(resetCookie.startsWith('site_admin='), '轮换密钥后应续签当前会话');
+
+  const renewed = await fetch(BASE + '/api/admin/account', { headers: { Cookie: resetCookie } });
+  assert.equal(renewed.status, 200);
+  assert.equal((await renewed.json()).totpSecret, resetAccount.totpSecret);
+
+  const revoked = await fetch(BASE + '/api/admin/account', { headers: { Cookie: cookie } });
+  assert.equal(revoked.status, 401, '轮换前签发的旧会话应失效');
+  await revoked.arrayBuffer();
+  cookie = resetCookie;
+
+  const enableResponse = await fetch(BASE + '/api/admin/account/totp/enable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({
+      password: TEST_PASSWORD,
+      code: currentTotp(resetAccount.totpSecret)
+    })
+  });
+  assert.equal(enableResponse.status, 200);
+  const enabled = await enableResponse.json();
+  assert.equal(enabled.totpEnabled, true);
+  assert.equal(enabled.totpSecretHidden, true);
+  assert.equal(enabled.totpSecret, undefined, '启用后接口不应返回 TOTP 密钥');
+  assert.equal(enabled.otpauthUri, undefined, '启用后接口不应返回 otpauth 链接');
+
+  const enabledCookie = (enableResponse.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(enabledCookie.startsWith('site_admin='), '启用 TOTP 后应续签当前会话');
+
+  const refreshEnabled = await fetch(BASE + '/api/admin/account/totp/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: enabledCookie },
+    body: '{}'
+  });
+  assert.equal(refreshEnabled.status, 400, '启用后不应继续刷新待配置密钥');
+  await refreshEnabled.arrayBuffer();
+
+  const saveResponse = await fetch(BASE + '/api/admin/account', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: enabledCookie },
+    body: JSON.stringify({
+      username: TEST_USERNAME,
+      currentPassword: TEST_PASSWORD,
+      newPassword: '',
+      totp: currentTotp(resetAccount.totpSecret)
+    })
+  });
+  assert.equal(saveResponse.status, 200);
+  const saved = await saveResponse.json();
+  assert.equal(saved.totpSecret, undefined);
+  assert.equal(saved.otpauthUri, undefined);
+  const savedCookie = (saveResponse.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(savedCookie.startsWith('site_admin='));
+
+  const hiddenResponse = await fetch(BASE + '/api/admin/account', { headers: { Cookie: savedCookie } });
+  assert.equal(hiddenResponse.status, 200);
+  const hidden = await hiddenResponse.json();
+  assert.equal(hidden.totpSecret, undefined);
+  assert.equal(hidden.otpauthUri, undefined);
+
+  const noCodeResponse = await fetch(BASE + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: TEST_USERNAME, password: TEST_PASSWORD })
+  });
+  assert.equal(noCodeResponse.status, 401);
+  const noCode = await noCodeResponse.json();
+  assert.equal(noCode.totpRequired, true, '需要 TOTP 时应提示前端显示验证码输入框');
+
+  const step = Math.floor(Date.now() / 30000);
+  const wrongCodeResponse = await fetch(BASE + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: TEST_USERNAME, password: TEST_PASSWORD, totp: totpCode(resetAccount.totpSecret, step + 10) })
+  });
+  assert.equal(wrongCodeResponse.status, 401);
+  assert.equal((await wrongCodeResponse.json()).totpRequired, true);
+
+  const loginResponse = await fetch(BASE + '/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: TEST_USERNAME, password: TEST_PASSWORD, totp: currentTotp(resetAccount.totpSecret) })
+  });
+  assert.equal(loginResponse.status, 200);
+  const loginCookie = (loginResponse.headers.get('set-cookie') || '').split(';')[0];
+  assert.ok(loginCookie.startsWith('site_admin='));
+
+  await logout(loginCookie);
 });

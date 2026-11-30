@@ -13,6 +13,7 @@ const { injectSeo, injectSiteConfig, injectFooterScript } = require('./lib/seo')
 const { serveStatic } = require('./lib/static');
 const { handleApi } = require('./lib/api');
 const { aliasRedirectUrl } = require('./lib/domain');
+const update = require('./lib/update');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -178,6 +179,8 @@ async function start() {
   }
 
   const initializedAuth = await auth.ensureAuthFile();
+
+  await update.cleanupStale();
 
   server.listen(PORT, HOST, function () {
     console.log('站点已启动: http://localhost:' + PORT);
