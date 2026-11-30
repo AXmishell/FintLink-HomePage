@@ -7,7 +7,9 @@
     "author": "",
     "url": "https://www.fintlink.cn",
     "aliasHosts": [
-      "fintlink.cn"
+      "fintlink.cn",
+      "gpcn.cc",
+      "www.gpcn.cc"
     ],
     "robots": "index,follow",
     "favicon": "./images/logo-fanghui.svg",
@@ -63,6 +65,27 @@
         "label": "网站",
         "url": "https://www.gpcn.cc"
       }
+    ]
+  },
+  "about": {
+    "enabled": true,
+    "title": "关于本站",
+    "intro": "这里是我的个人小站，用来记录代码、生活与一点点好奇心。",
+    "paragraphs": [
+      "站点基于 Node.js 原生 HTTP 服务搭建，前台使用原生 HTML、CSS 和 JavaScript，没有引入前端框架。",
+      "后台可以可视化配置首页资料、导航、友链、SEO 与页脚信息。保存后会写入 data/site.json，前台刷新即可生效。",
+      "如果你也想搭一个类似的小站，欢迎从导航里的 GitHub 找到我，或者直接写信交流。"
+    ],
+    "facts": [
+      { "label": "建站时间", "value": "2024 年 1 月" },
+      { "label": "技术栈", "value": "Node.js / 原生 JS / CSS" },
+      { "label": "站点定位", "value": "记录、分享与折腾" },
+      { "label": "维护方式", "value": "自建服务器 + 可视化后台" }
+    ],
+    "timeline": [
+      { "date": "2024", "title": "开始折腾", "desc": "搭起第一版首页，把喜欢的链接收集到一起。" },
+      { "date": "2025", "title": "加入后台", "desc": "把站点信息、导航和友链迁移到可视化配置。" },
+      { "date": "2026", "title": "持续记录", "desc": "继续完善页面与内容，留下一点长期主义。" }
     ]
   },
   "nav": {

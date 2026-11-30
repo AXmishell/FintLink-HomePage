@@ -347,6 +347,26 @@ button { cursor: pointer; }
   min-width: 0;
 }
 
+.checkbox-field {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 24px;
+}
+
+.checkbox-field input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.checkbox-field small {
+  flex-basis: 100%;
+  padding-left: 24px;
+}
+
 .field > span {
   color: var(--text-soft);
   font-size: 12.5px;

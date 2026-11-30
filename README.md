@@ -47,6 +47,7 @@ npm start
 | `WORKERS` | `1` | 零停机模式下 worker 数量，建议 1~4 |
 | `UPDATE_KEEP_RELEASES` | `5` | 蓝绿发布保留的历史版本数量 |
 | `GITHUB_TOKEN` | 未设置 | 可选。GitHub 未认证 API 限额为每小时 60 次，频繁检查更新时可配置只读 token |
+| `APP_GENERATED_DIR` | `data/generated` | 预生成静态首页的存放目录；蓝绿发布时默认随 `data/` 共享，一般无需修改 |
 
 > 也可以复制 `.env.example` 为 `.env` 并填写，`npm start` 会自动加载；`.env` 已被 `.gitignore` 忽略，不要提交。
 
@@ -66,7 +67,7 @@ $env:PORT='3000'; $env:SESSION_SECRET='请替换为足够长的随机字符串';
 npm test
 ```
 
-使用 Node.js 内置测试运行器，覆盖健康检查、未登录访问、敏感文件/源码路径绕过、SEO 注入、安全响应头、图片上传校验、退出登录撤销会话，以及更新差异计算、回滚、蓝绿发布切换等场景，无需安装依赖。
+使用 Node.js 内置测试运行器，覆盖健康检查、未登录访问、敏感文件/源码路径绕过、SEO 注入、静态页面预生成与回退、安全响应头、图片上传校验、退出登录撤销会话，以及更新差异计算、回滚、蓝绿发布切换等场景，无需安装依赖。
 
 ## 目录结构
 
@@ -84,16 +85,19 @@ www.fintlink.cn/
 │   ├── config.js         # 站点配置读写与校验
 │   ├── upload.js         # 图片类型校验与上传落盘
 │   ├── seo.js            # SEO 标签、内嵌配置与页脚脚本注入
+│   ├── generate.js       # 预生成静态首页与页脚（保存/启动时生成，请求时优先使用）
 │   ├── static.js         # 静态文件与缓存
 │   ├── release.js        # 蓝绿发布：current 软链、版本目录与共享目录
 │   └── update.js         # 在线更新：检查、下载、校验、备份、回滚与发布
 ├── package.json
 ├── .gitignore            # 忽略管理员凭据、临时文件与日志
 ├── test/
-│   └── security.test.js  # 安全回归测试
+│   ├── security.test.js  # 安全回归测试
+│   └── generate.test.js  # 静态预生成与失效回退测试
 ├── data/                 # 后端数据，位于静态目录之外
 │   ├── site.json         # 站点配置数据
 │   ├── auth.json         # 管理员账号、密码哈希与 TOTP 密钥
+│   ├── generated/        # 预生成的首页、footer.js 与 meta.json（运行时生成）
 │   ├── update-status.json# 最近一次在线更新的状态（运行时生成）
 │   └── update-log.json   # 在线更新审计日志（运行时生成）
 ├── .update/              # 更新运行时目录（自动生成，不进入版本库）
@@ -116,7 +120,7 @@ www.fintlink.cn/
     └── assets/           # 预留静态资源
 ```
 
-> 所有可通过浏览器访问的静态文件都放在 `www/` 下；`data/`、`lib/`、`server.js`、`package.json` 位于其外层，不会进入静态文件服务范围。
+> 所有可通过浏览器直接访问的静态文件都放在 `www/` 下；`data/`、`lib/`、`server.js`、`package.json` 位于其外层，不会进入静态文件服务范围。`data/generated/` 中的预生成首页只由 `/` 路由读取，同样不能通过静态路径直接访问。
 
 ## 后台可配置内容
 
@@ -125,6 +129,7 @@ www.fintlink.cn/
 - **站点信息**：Logo、背景视频、页脚文案与备案信息、页脚自定义 JS
 - **SEO 设置**：页面标题、描述、关键词、作者、canonical、收录规则、Favicon、Open Graph / Twitter 分享信息，以及多域名别名
 - **个人资料**：头像图片/头像文字、昵称、简介、个人网址、社交图标
+- **关于本站**：首页个人名片下方的导语、正文段落、速览信息与时间线，可单独开关
 - **站点导航**：子站卡片，可指向站内页面（如 `#home`）或其他网站
 - **常用工具**：导航栏工具下拉菜单
 - **友情链接**：导航栏一级入口，以及页面内的说明文字、联系邮箱、友链卡片
@@ -136,7 +141,9 @@ www.fintlink.cn/
 
 > 「站点信息」页提供「填入运行时间模板」按钮，会生成一段在页脚显示「本站已运行 X 天 X 小时 X 分 X 秒」的代码，默认建站日期为 `2024-01-01`，把代码中的 `START` 改成实际上线时间即可。
 
-> SEO 信息会由 Node.js 服务直接注入到返回的 `www/index.html` 头部，便于搜索引擎和社交平台读取；前台脚本也会同步更新这些标签。
+> SEO 信息会在后台保存时预生成到 `data/generated/index.html`，请求 `/` 时直接发送这份 HTML；前台脚本也会同步更新这些标签。生成文件缺失、配置被手工修改或模板随版本更新时，会自动回退到 Node.js 按请求注入，不会出现空白页。
+
+> 预生成产物位于 `data/generated/`，不会作为静态目录暴露。后台保存成功后立即重建；服务启动时也会重建一次，以覆盖模板升级和生成文件丢失的情况。生成失败不会影响保存，前台会继续使用按请求注入。
 
 ## 图片上传
 
@@ -279,6 +286,7 @@ UPDATE_ZERO_DOWNTIME=1 WORKERS=2 pm2 start launcher.js --name fintlink
 
 - 请务必在首次登录后修改默认密码，并启用 TOTP。
 - 静态文件根目录为 `www/`；使用 Nginx / Caddy 托管静态文件时，不要把项目根目录直接设为 web root。
+- 首页在后台保存和进程启动时预生成到 `data/generated/`，由 Node 直接发送，避免每次请求重复注入。如果想让 Nginx 直接托管 `/`，需要把首页指向 `data/generated/index.html`，并在 Nginx 侧自行实现别名域名 301 与安全响应头，否则会丢失现有行为。
 - 建议通过 Nginx / Caddy 反向代理并启用 HTTPS；在代理后运行时设置 `TRUST_PROXY=1`，并固定 `SESSION_SECRET`。
 - 静态文件访问已做规范化检查（反斜杠、大小写、点段、符号链接），`data/`、`server.js`、`package.json`、隐藏文件均无法通过 HTTP 读取。
 - 已为页面设置 CSP、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy` 等安全响应头；HTTPS 请求额外下发 HSTS。

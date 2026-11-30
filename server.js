@@ -14,6 +14,7 @@ const { injectSeo, injectSiteConfig, injectFooterScript } = require('./lib/seo')
 const { serveStatic } = require('./lib/static');
 const { handleApi } = require('./lib/api');
 const { aliasRedirectUrl } = require('./lib/domain');
+const generate = require('./lib/generate');
 const update = require('./lib/update');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -32,6 +33,21 @@ async function readPage(name) {
 }
 
 async function serveIndex(req, res, config) {
+  // 后台保存后已经生成好完整 HTML，优先直接发送，避免每次请求重复注入。
+  if (config) {
+    try {
+      const generated = await generate.loadFresh(config);
+      if (generated) return sendHtml(req, res, generated.html, 'no-store');
+    } catch (err) {
+      console.error('[generate]', err);
+    }
+  }
+
+  return serveDynamicIndex(req, res, config);
+}
+
+/* 生成文件缺失、配置被手工修改或模板版本不匹配时的兜底路径。 */
+async function serveDynamicIndex(req, res, config) {
   let html;
   try {
     html = await readPage('index.html');
@@ -48,14 +64,18 @@ async function serveIndex(req, res, config) {
     console.error('[seo]', err);
   }
 
-  sendHtml(req, res, html, 'no-cache');
+  // 入口页包含运行时配置，禁止缓存，避免 App 内置浏览器复用旧快照。
+  sendHtml(req, res, html, 'no-store');
 }
 
 async function serveFooterScript(req, res) {
   let code = '';
   try {
     const config = await readConfig();
-    if (config && config.site && typeof config.site.footerScript === 'string') {
+    const generated = await generate.loadFresh(config);
+    if (generated) {
+      code = generated.footer;
+    } else if (config && config.site && typeof config.site.footerScript === 'string') {
       code = config.site.footerScript;
     }
   } catch (err) {
@@ -182,6 +202,14 @@ async function start() {
   const initializedAuth = await auth.ensureAuthFile();
 
   await update.cleanupStale();
+
+  // 启动时重建一次：覆盖模板升级、生成文件丢失以及手工修改配置的情况。
+  // 生成失败不阻塞启动，请求会回退到按请求注入。
+  try {
+    await generate.generate();
+  } catch (err) {
+    console.error('[generate] 预生成静态首页失败，将使用按请求注入:', err);
+  }
 
   server.listen(PORT, HOST, function () {
     console.log('站点已启动: http://localhost:' + PORT);

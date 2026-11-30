@@ -10,6 +10,7 @@
   var INTERNAL_VIEWS = ['home', 'friends', 'sites'];
 
   var siteConfig = null;
+  var defaultMeta = { title: '', description: '' };
   var embeddedConfig = document.getElementById('site-config');
   if (embeddedConfig) {
     try {
@@ -210,6 +211,8 @@
       if (page) page.scrollTop = 0;
       window.scrollTo(0, 0);
     }
+
+    syncPageMeta();
   }
 
   viewLinks.forEach(function (link) {
@@ -228,17 +231,48 @@
     });
   });
 
-  /* 关于本站：回到首页并定位到个人简介 */
+  /* 关于本站：回到首页并定位到关于区块 */
+  function scrollToAbout() {
+    var about = document.getElementById('about');
+    var target = about && !about.hidden ? about : document.getElementById('profile');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function openAbout() {
+    switchView('home', { updateHash: false });
+    if (location.hash !== '#about') history.pushState(null, '', '#about');
+    syncPageMeta();
+    setMenu(false);
+    closeDrops();
+    setTimeout(scrollToAbout, 120);
+  }
+
+  function syncPageMeta() {
+    var about = document.getElementById('about');
+    var isAbout = (location.hash || '') === '#about' && about && !about.hidden;
+
+    if (!isAbout) {
+      if (defaultMeta.title) document.title = defaultMeta.title;
+      setMeta('name', 'description', defaultMeta.description || '');
+      return;
+    }
+
+    var titleEl = document.getElementById('aboutTitle');
+    var introEl = document.getElementById('aboutIntro');
+    var siteName = siteConfig && siteConfig.site ? String(siteConfig.site.name || '') : '';
+    var aboutTitle = titleEl ? titleEl.textContent.trim() : '关于本站';
+    document.title = aboutTitle + (siteName ? ' · ' + siteName : '');
+    if (introEl && introEl.textContent.trim()) {
+      setMeta('name', 'description', introEl.textContent.trim());
+    } else if (defaultMeta.description) {
+      setMeta('name', 'description', defaultMeta.description);
+    }
+  }
+
   document.querySelectorAll('[data-about]').forEach(function (link) {
     link.addEventListener('click', function (event) {
       event.preventDefault();
-      switchView('home', { updateHash: true });
-      setMenu(false);
-      closeDrops();
-      setTimeout(function () {
-        var about = document.getElementById('about');
-        if (about) about.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 120);
+      openAbout();
     });
   });
 
@@ -248,6 +282,10 @@
     if (name !== currentView) {
       switchView(name, { updateHash: false, scroll: false });
     }
+    if ((location.hash || '') === '#about') {
+      setTimeout(scrollToAbout, 0);
+    }
+    syncPageMeta();
   }
   window.addEventListener('popstate', syncFromLocation);
   window.addEventListener('hashchange', syncFromLocation);
@@ -431,6 +469,80 @@
     }
   }
 
+  function renderAbout(about) {
+    var section = document.getElementById('about');
+    if (!section) return;
+
+    var data = about && typeof about === 'object' ? about : null;
+    if (!data || data.enabled !== true) {
+      section.hidden = true;
+      return;
+    }
+
+    var title = String(data.title || '').trim() || '关于本站';
+    var titleEl = document.getElementById('aboutTitle');
+    if (titleEl) titleEl.textContent = title;
+
+    var intro = String(data.intro || '').trim();
+    var introEl = document.getElementById('aboutIntro');
+    if (introEl) {
+      introEl.textContent = intro;
+      introEl.hidden = !intro;
+    }
+
+    var paragraphs = (Array.isArray(data.paragraphs) ? data.paragraphs : [])
+      .map(function (item) { return String(item == null ? '' : item).trim(); })
+      .filter(Boolean);
+    var copy = document.getElementById('aboutCopy');
+    if (copy) {
+      copy.innerHTML = paragraphs.map(function (item) {
+        return '<p>' + esc(item).replace(/\n/g, '<br>') + '</p>';
+      }).join('');
+      copy.hidden = !paragraphs.length;
+    }
+
+    var facts = (Array.isArray(data.facts) ? data.facts : []).filter(function (item) {
+      return item && (String(item.label || '').trim() || String(item.value || '').trim());
+    });
+    var factsEl = document.getElementById('aboutFacts');
+    if (factsEl) {
+      factsEl.innerHTML = facts.map(function (item) {
+        return '<div class="about-fact">' +
+          '<dt>' + esc(item.label || '') + '</dt>' +
+          '<dd>' + esc(item.value || '') + '</dd>' +
+        '</div>';
+      }).join('');
+      factsEl.hidden = !facts.length;
+    }
+
+    var timeline = (Array.isArray(data.timeline) ? data.timeline : []).filter(function (item) {
+      return item && (
+        String(item.date || '').trim() ||
+        String(item.title || '').trim() ||
+        String(item.desc || '').trim()
+      );
+    });
+    var timelineEl = document.getElementById('aboutTimeline');
+    if (timelineEl) {
+      timelineEl.innerHTML = timeline.map(function (item) {
+        return '<li class="about-timeline-item">' +
+          (String(item.date || '').trim()
+            ? '<span class="about-timeline-date">' + esc(item.date) + '</span>'
+            : '') +
+          (String(item.title || '').trim()
+            ? '<h3 class="about-timeline-title">' + esc(item.title) + '</h3>'
+            : '') +
+          (String(item.desc || '').trim()
+            ? '<p class="about-timeline-desc">' + esc(item.desc) + '</p>'
+            : '') +
+        '</li>';
+      }).join('');
+      timelineEl.hidden = !timeline.length;
+    }
+
+    section.hidden = false;
+  }
+
   function renderConfiguredSite(config) {
     var site = config.site || {};
     var profile = config.profile || {};
@@ -440,6 +552,8 @@
     var year = new Date().getFullYear();
 
     applySeo(site);
+    defaultMeta.title = site.title || document.title;
+    defaultMeta.description = site.description || '';
 
     var brandLogo = document.querySelector('.brand-logo');
     if (brandLogo) {
@@ -459,9 +573,9 @@
       if (playback && playback.catch) playback.catch(function () {});
     }
 
-    setText('.eyebrow', profile.eyebrow);
-    setText('.name', profile.name);
-    setText('.handle', profile.handle);
+    setText('#profile .eyebrow', profile.eyebrow);
+    setText('#profile .name', profile.name);
+    setText('#profile .handle', profile.handle);
 
     var avatarImage = document.getElementById('avatarImage');
     var avatarLetter = document.getElementById('avatarLetter');
@@ -490,10 +604,10 @@
       }
     }
 
-    var desc = document.querySelector('.desc');
+    var desc = document.querySelector('#profile .desc');
     if (desc) desc.innerHTML = esc(profile.description || '').replace(/\n/g, '<br>');
 
-    var urlPill = document.querySelector('.url-pill');
+    var urlPill = document.querySelector('#profile .url-pill');
     if (urlPill) {
       var profileUrl = safeUrl(profile.url);
       urlPill.setAttribute('href', profileUrl);
@@ -507,10 +621,12 @@
       }
     }
 
-    var socials = document.querySelector('.socials');
+    var socials = document.querySelector('#profile .socials');
     if (socials) {
       socials.innerHTML = (Array.isArray(profile.socials) ? profile.socials : []).map(socialHtml).join('');
     }
+
+    renderAbout(config.about);
 
     var siteGrid = document.getElementById('siteGrid');
     if (siteGrid) {
@@ -607,10 +723,16 @@
       var footerInner = footerMeta.parentElement;
       if (footerInner) footerInner.classList.toggle('footer-inner--solo', !hasFiling);
     }
+
+    syncPageMeta();
   }
 
   /* ============ 初始化 ============ */
   switchView(viewFromHash(), { updateHash: false, scroll: false });
+  if ((location.hash || '') === '#about') {
+    setTimeout(scrollToAbout, 0);
+  }
+  syncPageMeta();
 
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(syncNavGlass);

@@ -8,6 +8,9 @@ data/auth.json
 data/*.tmp
 *.tmp
 
+# 预生成的静态首页
+data/generated/
+
 # 在线更新：状态、日志与本地备份
 data/update-status.json
 data/update-log.json

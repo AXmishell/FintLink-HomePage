@@ -68,7 +68,7 @@ function seedTestData() {
       title: 'FintLink Test · 首页',
       description: '测试站点描述',
       url: 'https://example.com',
-      aliasHosts: ['alias.example'],
+      aliasHosts: ['alias.example', 'gpcn.cc', 'www.gpcn.cc'],
       robots: 'index,follow'
     },
     profile: { socials: [] },
@@ -200,6 +200,9 @@ test('敏感文件与源码无法通过静态路径读取', async function () {
   const paths = [
     '/data/auth.json',
     '/data/site.json',
+    '/data/generated/index.html',
+    '/data/generated/meta.json',
+    '/data/generated/footer.js',
     '/data%5Cauth.json',
     '/data%5Csite.json',
     '/Data/auth.json',
@@ -228,6 +231,7 @@ test('敏感文件与源码无法通过静态路径读取', async function () {
 test('首页由服务端注入 SEO、配置与安全响应头', async function () {
   const response = await fetch(BASE + '/');
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store', '入口页应禁止缓存');
   assert.match(response.headers.get('content-type') || '', /text\/html/);
   assert.ok(response.headers.get('content-security-policy'));
   assert.equal(response.headers.get('x-frame-options'), 'SAMEORIGIN');
@@ -237,6 +241,40 @@ test('首页由服务端注入 SEO、配置与安全响应头', async function (
   assert.ok(html.includes('id="site-config"'), '应内嵌站点配置');
   assert.ok(html.includes('<meta property="og:title"'), '应注入 Open Graph 标题');
   assert.ok(html.includes('<link rel="canonical"'), '应注入 canonical');
+
+  assert.ok(html.includes('href="/css/style.css"'), '样式应使用根绝对路径');
+  assert.ok(html.includes('src="/js/script.js"'), '脚本应使用根绝对路径');
+  assert.ok(!html.includes('href="css/style.css"'), '不应再使用相对样式路径');
+  assert.ok(!html.includes('src="js/script.js"'), '不应再使用相对脚本路径');
+  assert.ok(!html.includes('src="./images/'), '图片不应使用相对路径');
+
+  // 配置必须仍在入口脚本之前注入，页面才能同步读取
+  const configIndex = html.indexOf('id="site-config"');
+  const scriptIndex = html.indexOf('src="/js/script.js"');
+  assert.ok(configIndex !== -1 && scriptIndex !== -1 && configIndex < scriptIndex);
+});
+
+test('首页优先使用预生成文件，生成标记缺失时回退到按请求注入', async function () {
+  const generatedDir = path.join(runRoot, 'data', 'generated');
+  const html = fs.readFileSync(path.join(generatedDir, 'index.html'), 'utf8');
+  const metaFile = path.join(generatedDir, 'meta.json');
+  const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+
+  assert.ok(html.includes('id="site-config"'));
+  assert.equal(meta.generator, 1);
+  assert.ok(meta.configHash);
+  assert.ok(meta.templateKey);
+
+  // 模拟产物被清理或写入失败：meta.json 是提交标记，缺失时不能使用旧 HTML。
+  const backup = fs.readFileSync(metaFile);
+  fs.rmSync(metaFile);
+  try {
+    const response = await fetch(BASE + '/');
+    assert.equal(response.status, 200);
+    assert.ok((await response.text()).includes('id="site-config"'));
+  } finally {
+    fs.writeFileSync(metaFile, backup);
+  }
 });
 
 test('静态资源从 www 目录正常提供', async function () {
@@ -251,13 +289,20 @@ test('静态资源从 www 目录正常提供', async function () {
 });
 
 test('别名域名 301 跳转到主域并保留路径与查询串', async function () {
-  const page = await requestWithHost('/about?from=alias', 'alias.example');
-  assert.equal(page.status, 301);
-  assert.equal(page.headers.location, 'https://example.com/about?from=alias');
+  const hosts = ['alias.example', 'gpcn.cc', 'www.gpcn.cc'];
 
-  const asset = await requestWithHost('/css/style.css', 'alias.example');
-  assert.equal(asset.status, 301);
-  assert.equal(asset.headers.location, 'https://example.com/css/style.css');
+  for (const host of hosts) {
+    const page = await requestWithHost('/about?from=alias', host);
+    assert.equal(page.status, 301, host + ' 的页面请求应 301');
+    assert.equal(page.headers.location, 'https://example.com/about?from=alias');
+  }
+
+  // 静态资源同样要跳转主域，避免别名域上出现“页面在旧域、资源在新域”的跨域组合
+  for (const host of hosts) {
+    const asset = await requestWithHost('/css/style.css', host);
+    assert.equal(asset.status, 301, host + ' 的静态资源请求应 301');
+    assert.equal(asset.headers.location, 'https://example.com/css/style.css');
+  }
 });
 
 test('别名域名的 Host 大小写、端口与末尾点会被归一化', async function () {
@@ -481,12 +526,51 @@ test('别名域名配置会校验并归一化为小写', async function () {
   const saved = await fetch(BASE + '/api/admin/config', { headers: { Cookie: cookie } });
   assert.deepEqual((await saved.json()).site.aliasHosts, ['www.alias.example']);
 
-  config.site.aliasHosts = ['alias.example'];
+  config.site.aliasHosts = ['alias.example', 'gpcn.cc', 'www.gpcn.cc'];
   await fetch(BASE + '/api/admin/config', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: JSON.stringify(config)
   });
+  await logout(cookie);
+});
+
+test('关于本站配置会校验并保存', async function () {
+  const cookie = await login();
+  const config = JSON.parse(fs.readFileSync(path.join(runRoot, 'data', 'site.json'), 'utf8'));
+
+  const invalid = Object.assign({}, config, {
+    about: { enabled: 'yes' }
+  });
+  const badResponse = await fetch(BASE + '/api/admin/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify(invalid)
+  });
+  assert.equal(badResponse.status, 400);
+  assert.match((await badResponse.json()).error, /about\.enabled/);
+
+  config.about = {
+    enabled: true,
+    title: '关于本站',
+    intro: '站点简介',
+    paragraphs: ['第一段', '第二段'],
+    facts: [{ label: '建站时间', value: '2024' }],
+    timeline: [{ date: '2024', title: '开始', desc: '第一版上线' }]
+  };
+  const save = await fetch(BASE + '/api/admin/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify(config)
+  });
+  assert.equal(save.status, 200);
+
+  const saved = await fetch(BASE + '/api/admin/config', { headers: { Cookie: cookie } });
+  const about = (await saved.json()).about;
+  assert.equal(about.enabled, true);
+  assert.deepEqual(about.paragraphs, ['第一段', '第二段']);
+  assert.deepEqual(about.facts, [{ label: '建站时间', value: '2024' }]);
+
   await logout(cookie);
 });
 

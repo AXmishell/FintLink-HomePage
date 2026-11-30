@@ -203,6 +203,16 @@
       '<select data-path="' + esc(path) + '">' + body + '</select></label>';
   }
 
+  function toggleField(label, path, value, options) {
+    options = options || {};
+    var hint = options.hint ? '<small>' + esc(options.hint) + '</small>' : '';
+    return '<label class="field checkbox-field">' +
+      '<input type="checkbox" data-path="' + esc(path) + '" data-type="boolean"' +
+        (value ? ' checked' : '') + '>' +
+      '<span>' + esc(label) + '</span>' + hint +
+    '</label>';
+  }
+
   function itemCard(title, listPath, index, body) {
     return '<div class="item-card">' +
       '<div class="item-head">' +
@@ -304,6 +314,18 @@
       '</div>';
   }
 
+  function normalizeAbout(about) {
+    about = about && typeof about === 'object' ? about : {};
+    return {
+      enabled: about.enabled === true,
+      title: about.title || '关于本站',
+      intro: about.intro || '',
+      paragraphs: Array.isArray(about.paragraphs) ? about.paragraphs : [],
+      facts: Array.isArray(about.facts) ? about.facts : [],
+      timeline: Array.isArray(about.timeline) ? about.timeline : []
+    };
+  }
+
   function renderProfileTab() {
     var p = state.profile;
     var socials = Array.isArray(p.socials) ? p.socials : [];
@@ -335,6 +357,58 @@
       '<div class="section-block">' +
         '<h3>社交图标</h3><p class="hint">链接支持 https://、mailto: 等格式。</p>' +
         socialItems + addButton('profile.socials', '添加图标') +
+      '</div>';
+  }
+
+  function renderAboutTab() {
+    var a = normalizeAbout(state.about);
+    var factItems = a.facts.map(function (item, index) {
+      return itemCard('速览信息', 'about.facts', index,
+        '<div class="grid-2">' +
+          textField('名称', 'about.facts.' + index + '.label', item.label) +
+          textField('内容', 'about.facts.' + index + '.value', item.value) +
+        '</div>'
+      );
+    }).join('');
+    var timelineItems = a.timeline.map(function (item, index) {
+      return itemCard('时间线', 'about.timeline', index,
+        '<div class="grid-2">' +
+          textField('时间', 'about.timeline.' + index + '.date', item.date, { hint: '例如 2024 或 2024 年 1 月' }) +
+          textField('标题', 'about.timeline.' + index + '.title', item.title) +
+        '</div>' +
+        '<div class="mt">' +
+          textField('说明', 'about.timeline.' + index + '.desc', item.desc, { textarea: true, rows: 2 }) +
+        '</div>'
+      );
+    }).join('');
+
+    return sectionHead('关于本站', '显示在首页个人名片下方，可配置正文、速览信息与时间线。') +
+      '<div class="grid-2">' +
+        toggleField('显示关于区块', 'about.enabled', a.enabled, { hint: '关闭后前台隐藏整个关于区块' }) +
+        textField('标题', 'about.title', a.title) +
+      '</div>' +
+      '<div class="section-block">' +
+        '<h3>导语</h3><p class="hint">显示在标题下方，留空则隐藏。</p>' +
+        textField('导语内容', 'about.intro', a.intro, { textarea: true, rows: 2 }) +
+      '</div>' +
+      '<div class="section-block">' +
+        '<h3>正文</h3><p class="hint">每行一段，空行会被忽略；只支持纯文本，不支持 HTML。</p>' +
+        textField('正文段落', 'about.paragraphs', a.paragraphs, {
+          textarea: true,
+          lines: true,
+          rows: 6,
+          placeholder: '第一段…\n第二段…'
+        }) +
+      '</div>' +
+      '<div class="section-block">' +
+        '<h3>速览信息</h3><p class="hint">以卡片形式展示建站时间、技术栈等信息。</p>' +
+        (factItems || '<p class="empty-hint">还没有速览信息，添加一条吧。</p>') +
+        addButton('about.facts', '添加速览信息') +
+      '</div>' +
+      '<div class="section-block">' +
+        '<h3>时间线</h3><p class="hint">按时间顺序展示站点的重要节点。</p>' +
+        (timelineItems || '<p class="empty-hint">还没有时间线节点，添加一条吧。</p>') +
+        addButton('about.timeline', '添加时间线节点') +
       '</div>';
   }
 
@@ -712,6 +786,7 @@
       site: renderSiteTab,
       seo: renderSeoTab,
       profile: renderProfileTab,
+      about: renderAboutTab,
       sites: renderSitesTab,
       tools: renderToolsTab,
       friends: renderFriendsTab,
@@ -749,7 +824,7 @@
     editorPanel.querySelectorAll('[data-path]').forEach(function (input) {
       var handler = function () {
         markDirty();
-        var value = input.value;
+        var value = input.dataset.type === 'boolean' ? input.checked : input.value;
         if (input.dataset.lines === 'true') {
           value = value.split(/\r?\n/).map(function (line) {
             return line.trim();
@@ -803,6 +878,10 @@
     switch (path) {
       case 'profile.socials':
         return { icon: 'globe', label: '网站', url: 'https://' };
+      case 'about.facts':
+        return { label: '新项目', value: '' };
+      case 'about.timeline':
+        return { date: String(new Date().getFullYear()), title: '新节点', desc: '' };
       case 'nav.sites':
         return { name: '新子站', desc: '', icon: '🌐', url: 'https://' };
       case 'nav.tools':
@@ -1122,6 +1201,7 @@
       api('/api/admin/account')
     ]);
     state = results[0];
+    state.about = normalizeAbout(state.about);
     account = results[1];
     if (!account.totpEnabled) {
       try {
@@ -1173,9 +1253,13 @@
         body: JSON.stringify(state)
       });
       var time = result && result.savedAt ? new Date(result.savedAt) : new Date();
+      var generated = !result || result.generated !== false;
       dirty = false;
-      saveStatus.textContent = '已保存 ' + time.toLocaleTimeString('zh-CN', { hour12: false });
-      showToast('配置已保存，刷新前台即可看到更新');
+      saveStatus.textContent = (generated ? '已生成 ' : '已保存 ') +
+        time.toLocaleTimeString('zh-CN', { hour12: false });
+      showToast(generated
+        ? '配置已保存，静态页面已更新，刷新前台即可看到'
+        : '配置已保存，静态页面生成失败，前台将按请求生成');
     } catch (error) {
       if (error.status === 401) {
         showLogin();
