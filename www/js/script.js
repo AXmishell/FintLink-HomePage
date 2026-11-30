@@ -7,7 +7,7 @@
     rss: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"></circle></svg>',
     globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"></path></svg>'
   };
-  var INTERNAL_VIEWS = ['home', 'friends', 'sites'];
+  var INTERNAL_VIEWS = ['home', 'friends', 'sites', 'about'];
 
   var siteConfig = null;
   var defaultMeta = { title: '', description: '' };
@@ -65,6 +65,10 @@
   var navGlassMoveTimer = null;
   var viewNames = views.map(function (view) { return view.dataset.view; });
   var currentView = 'home';
+  var mobileShell = window.matchMedia(
+    '(max-width: 900px), (max-width: 1100px) and (max-height: 500px) and (pointer: coarse)'
+  );
+  var glassRaf = 0;
 
   if (navGlass) navGlass.classList.add('is-init');
 
@@ -83,14 +87,35 @@
     mobileMenu.classList.toggle('open', open);
     menuBtn.setAttribute('aria-expanded', String(open));
     menuBtn.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单');
+    if (page) page.classList.toggle('menu-open', open);
   }
 
   /* 桌面端下拉菜单 */
+  var hoverCapable = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+  function clearDropTimer(drop) {
+    if (drop.__closeTimer) {
+      clearTimeout(drop.__closeTimer);
+      drop.__closeTimer = null;
+    }
+  }
+
+  function openDrop(drop, byHover) {
+    clearDropTimer(drop);
+    drop.classList.add('open');
+    drop.querySelector('.nav-drop-btn').setAttribute('aria-expanded', 'true');
+    drop.dataset.hoverOpen = byHover ? 'true' : 'false';
+  }
+
+  function closeDrop(drop) {
+    clearDropTimer(drop);
+    drop.classList.remove('open');
+    drop.querySelector('.nav-drop-btn').setAttribute('aria-expanded', 'false');
+    drop.dataset.hoverOpen = 'false';
+  }
+
   function closeDrops() {
-    navDrops.forEach(function (drop) {
-      drop.classList.remove('open');
-      drop.querySelector('.nav-drop-btn').setAttribute('aria-expanded', 'false');
-    });
+    navDrops.forEach(closeDrop);
   }
 
   navDrops.forEach(function (drop) {
@@ -98,10 +123,40 @@
 
     btn.addEventListener('click', function (event) {
       event.stopPropagation();
+
+      /* 悬浮已经展开时，点击改为固定展开，避免鼠标还没移开就被关掉 */
+      if (drop.classList.contains('open') && drop.dataset.hoverOpen === 'true') {
+        drop.dataset.hoverOpen = 'false';
+        clearDropTimer(drop);
+        return;
+      }
+
       var willOpen = !drop.classList.contains('open');
       closeDrops();
-      drop.classList.toggle('open', willOpen);
-      btn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) openDrop(drop, false);
+    });
+
+    /* 有精确指针的设备上，悬浮自动展开 */
+    drop.addEventListener('mouseenter', function () {
+      if (!hoverCapable.matches) return;
+      if (drop.classList.contains('open')) {
+        clearDropTimer(drop);
+        return;
+      }
+      closeDrops();
+      openDrop(drop, true);
+    });
+
+    /* 离开按钮和子菜单后延迟关闭，给指针穿过间隙留时间 */
+    drop.addEventListener('mouseleave', function () {
+      if (!hoverCapable.matches) return;
+      if (!drop.classList.contains('open') || drop.dataset.hoverOpen !== 'true') return;
+
+      clearDropTimer(drop);
+      drop.__closeTimer = setTimeout(function () {
+        drop.__closeTimer = null;
+        closeDrop(drop);
+      }, 180);
     });
 
     drop.querySelector('.nav-drop-menu').addEventListener('click', function (event) {
@@ -128,10 +183,18 @@
     }
   });
 
-  window.addEventListener('resize', function () {
-    if (window.innerWidth > 900) setMenu(false);
-    requestAnimationFrame(syncNavGlass);
-  });
+  window.addEventListener('resize', scheduleGlassSync, { passive: true });
+
+  function syncShellMode() {
+    if (!mobileShell.matches) setMenu(false);
+    scheduleGlassSync();
+  }
+
+  if (mobileShell.addEventListener) {
+    mobileShell.addEventListener('change', syncShellMode);
+  } else if (mobileShell.addListener) {
+    mobileShell.addListener(syncShellMode);
+  }
 
   /* ============ 视图切换 ============ */
   function viewFromHash() {
@@ -152,6 +215,15 @@
     syncNavGlass();
   }
 
+  /* 合并 resize / 字体加载等触发的玻璃滑块重排 */
+  function scheduleGlassSync() {
+    if (glassRaf) return;
+    glassRaf = requestAnimationFrame(function () {
+      glassRaf = 0;
+      syncNavGlass();
+    });
+  }
+
   /* 把玻璃滑块对齐到桌面导航的当前选中项 */
   function syncNavGlass() {
     if (!navGlass || !navLinks || !navGlassLinks.length) return;
@@ -164,7 +236,7 @@
       }
     }
 
-    if (!activeLink || !activeLink.offsetWidth || window.innerWidth <= 900) {
+    if (!activeLink || !activeLink.offsetWidth || mobileShell.matches) {
       navLinks.classList.remove('has-glass');
       lastGlassActive = null;
       return;
@@ -231,25 +303,8 @@
     });
   });
 
-  /* 关于本站：回到首页并定位到关于区块 */
-  function scrollToAbout() {
-    var about = document.getElementById('about');
-    var target = about && !about.hidden ? about : document.getElementById('profile');
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  function openAbout() {
-    switchView('home', { updateHash: false });
-    if (location.hash !== '#about') history.pushState(null, '', '#about');
-    syncPageMeta();
-    setMenu(false);
-    closeDrops();
-    setTimeout(scrollToAbout, 120);
-  }
-
   function syncPageMeta() {
-    var about = document.getElementById('about');
-    var isAbout = (location.hash || '') === '#about' && about && !about.hidden;
+    var isAbout = currentView === 'about';
 
     if (!isAbout) {
       if (defaultMeta.title) document.title = defaultMeta.title;
@@ -260,7 +315,7 @@
     var titleEl = document.getElementById('aboutTitle');
     var introEl = document.getElementById('aboutIntro');
     var siteName = siteConfig && siteConfig.site ? String(siteConfig.site.name || '') : '';
-    var aboutTitle = titleEl ? titleEl.textContent.trim() : '关于本站';
+    var aboutTitle = titleEl ? titleEl.textContent.trim() : '关于我们';
     document.title = aboutTitle + (siteName ? ' · ' + siteName : '');
     if (introEl && introEl.textContent.trim()) {
       setMeta('name', 'description', introEl.textContent.trim());
@@ -269,21 +324,11 @@
     }
   }
 
-  document.querySelectorAll('[data-about]').forEach(function (link) {
-    link.addEventListener('click', function (event) {
-      event.preventDefault();
-      openAbout();
-    });
-  });
-
   /* 浏览器前进 / 后退 */
   function syncFromLocation() {
     var name = viewFromHash();
     if (name !== currentView) {
       switchView(name, { updateHash: false, scroll: false });
-    }
-    if ((location.hash || '') === '#about') {
-      setTimeout(scrollToAbout, 0);
     }
     syncPageMeta();
   }
@@ -363,7 +408,6 @@
 
   function linkAttrs(raw) {
     var url = String(raw == null ? '' : raw).trim();
-    if (url === '#about') return { html: 'href="#about" data-about', external: false };
     if (url.charAt(0) === '#') {
       var view = url.slice(1);
       if (INTERNAL_VIEWS.indexOf(view) !== -1) {
@@ -469,17 +513,31 @@
     }
   }
 
+  function setAboutEnabled(enabled) {
+    document.querySelectorAll('a[data-view="about"]').forEach(function (link) {
+      link.hidden = !enabled;
+    });
+
+    var view = document.getElementById('view-about');
+    if (!enabled && view && view.parentNode) {
+      view.parentNode.removeChild(view);
+    }
+  }
+
   function renderAbout(about) {
-    var section = document.getElementById('about');
-    if (!section) return;
+    var section = document.getElementById('aboutContent');
+    var view = document.getElementById('view-about');
+    if (!section || !view) return;
 
     var data = about && typeof about === 'object' ? about : null;
     if (!data || data.enabled !== true) {
-      section.hidden = true;
+      setAboutEnabled(false);
       return;
     }
 
-    var title = String(data.title || '').trim() || '关于本站';
+    setAboutEnabled(true);
+
+    var title = String(data.title || '').trim() || '关于我们';
     var titleEl = document.getElementById('aboutTitle');
     if (titleEl) titleEl.textContent = title;
 
@@ -644,7 +702,10 @@
       }).join('');
     }
 
-    var tools = Array.isArray(nav.tools) ? nav.tools : [];
+    /* 关于我们已固定在主导航，旧配置里若还保留 #about 工具项则不再渲染，避免重复入口 */
+    var tools = (Array.isArray(nav.tools) ? nav.tools : []).filter(function (item) {
+      return String((item && item.url) || '').trim() !== '#about';
+    });
     var toolsMenu = document.getElementById('toolsMenu');
     if (toolsMenu) {
       toolsMenu.innerHTML = tools.map(function (item) {
@@ -729,13 +790,14 @@
 
   /* ============ 初始化 ============ */
   switchView(viewFromHash(), { updateHash: false, scroll: false });
-  if ((location.hash || '') === '#about') {
-    setTimeout(scrollToAbout, 0);
-  }
   syncPageMeta();
 
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(syncNavGlass);
+    document.fonts.ready.then(scheduleGlassSync);
+  }
+
+  if (typeof window.ResizeObserver === 'function' && navLinks) {
+    new ResizeObserver(scheduleGlassSync).observe(navLinks);
   }
 
   if (navGlass) {

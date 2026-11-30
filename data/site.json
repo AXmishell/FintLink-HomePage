@@ -69,7 +69,7 @@
   },
   "about": {
     "enabled": true,
-    "title": "关于本站",
+    "title": "关于我们",
     "intro": "这里是我的个人小站，用来记录代码、生活与一点点好奇心。",
     "paragraphs": [
       "站点基于 Node.js 原生 HTTP 服务搭建，前台使用原生 HTML、CSS 和 JavaScript，没有引入前端框架。",
@@ -115,12 +115,6 @@
         "desc": "代码、开源项目与一点点灵感",
         "icon": "🐙",
         "url": "https://github.com/"
-      },
-      {
-        "name": "关于本站",
-        "desc": "这个小站是怎么搭起来的",
-        "icon": "🌱",
-        "url": "#about"
       }
     ]
   },

@@ -1,7 +1,7 @@
 /* ============ 基础变量 ============ */
 :root {
   --nav-h: 72px;
-  --page-w: 760px;
+  --page-w: clamp(760px, 52vw, 1000px);
   --text: #f8fafc;
   --muted: rgba(248, 250, 252, .72);
   --line: rgba(255, 255, 255, .18);
@@ -11,6 +11,29 @@
   --accent-2: #ffc9de;
   --radius: 20px;
   --shadow: 0 10px 30px rgba(0, 0, 0, .18);
+
+  /* 刘海屏 / 底部横条安全区 */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+
+  /* App Shell 高度；支持 dvh 时跟随浏览器工具栏收放 */
+  --shell-h: 100svh;
+  --page-top: clamp(10px, 3.2vh, 64px);
+  --page-bottom: clamp(12px, 3vh, 38px);
+  --hero-size: clamp(76px, min(14vh, 26vw), 126px);
+  --hero-gap: clamp(8px, 1.4vh, 20px);
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --shell-h: 100dvh;
+    --page-top: clamp(10px, 3.2dvh, 64px);
+    --page-bottom: clamp(12px, 3dvh, 38px);
+    --hero-size: clamp(76px, min(14dvh, 26vw), 126px);
+    --hero-gap: clamp(8px, 1.4dvh, 20px);
+  }
 }
 
 * { box-sizing: border-box; }
@@ -116,10 +139,12 @@ body.booting .page {
   align-items: center;
   gap: 22px;
   width: 100%;
-  max-width: 1180px;
-  height: var(--nav-h);
+  max-width: max(1180px, calc(var(--page-w) + 300px));
+  height: calc(var(--nav-h) + var(--safe-t));
   margin: 0 auto;
-  padding: 0 clamp(16px, 4vw, 32px);
+  padding-top: var(--safe-t);
+  padding-inline: calc(clamp(16px, 4vw, 32px) + var(--safe-l))
+                  calc(clamp(16px, 4vw, 32px) + var(--safe-r));
 }
 
 /* 品牌 */
@@ -497,11 +522,14 @@ body.booting .page {
   display: none;
   flex-direction: column;
   gap: 4px;
-  max-height: calc(100vh - var(--nav-h));
-  max-height: calc(100svh - var(--nav-h));
+  max-height: calc(var(--shell-h) - var(--nav-h) - var(--safe-t));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px clamp(16px, 4vw, 32px) 16px;
+  padding:
+    8px
+    calc(clamp(16px, 4vw, 32px) + var(--safe-r))
+    calc(16px + var(--safe-b))
+    calc(clamp(16px, 4vw, 32px) + var(--safe-l));
   border-top: 1px solid rgba(255, 255, 255, .1);
   background: rgba(10, 16, 26, .9);
   -webkit-backdrop-filter: blur(18px);
@@ -562,7 +590,6 @@ body.booting .page {
   box-shadow: none;
 }
 
-.mobile-menu.open { display: flex; animation: menu-in .25s ease both; }
 
 .mobile-search {
   display: none;
@@ -590,7 +617,7 @@ body.booting .page {
   background: transparent;
   color: #fff;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .mobile-search input::placeholder { color: rgba(255, 255, 255, .5); }
@@ -606,7 +633,11 @@ body.booting .page {
   min-height: 100vh;
   min-height: 100svh;
   margin: 0 auto;
-  padding: calc(var(--nav-h) + 64px) 20px 38px;
+  padding:
+    calc(var(--nav-h) + var(--safe-t) + 64px)
+    calc(20px + var(--safe-r))
+    calc(38px + var(--safe-b))
+    calc(20px + var(--safe-l));
 }
 
 /* 个人信息 */
@@ -759,13 +790,20 @@ body.booting .page {
 
 .url-pill svg { width: 15px; height: 15px; }
 
-/* ============ 关于本站 ============ */
+/* ============ 关于我们 ============ */
 .about {
   width: 100%;
   margin-top: 52px;
   padding-top: 34px;
   border-top: 1px solid rgba(255, 255, 255, .16);
   text-align: left;
+}
+
+/* 关于我们作为独立页面时不需要首页那种分隔线和额外上间距 */
+#view-about .about {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .about[hidden] { display: none; }
@@ -813,7 +851,7 @@ body.booting .page {
 
 .about-facts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 12px;
   margin: 24px 0 0;
   padding: 0;
@@ -1362,7 +1400,7 @@ body.booting .page {
 /* 友情链接 */
 .friend-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 14px;
 }
 
@@ -1447,7 +1485,7 @@ body.booting .page {
 /* 站点导航页面 */
 .site-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 16px;
 }
 
@@ -1507,6 +1545,13 @@ body.booting .page {
   color: rgba(255, 255, 255, .65);
 }
 
+/* 后台配置的长名称/长链接不要撑破卡片 */
+.site-name,
+.site-desc,
+.friend-name {
+  overflow-wrap: anywhere;
+}
+
 .site-arrow {
   display: grid;
   place-items: center;
@@ -1539,7 +1584,6 @@ body.booting .page {
 /* 锚点跳转时避开固定导航栏 */
 .group,
 #profile,
-#about,
 #top {
   scroll-margin-top: calc(var(--nav-h) + 24px);
 }
@@ -1695,11 +1739,6 @@ body.booting .page {
   to { transform: rotate(360deg); }
 }
 
-@keyframes menu-in {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 /* 键盘访问时的焦点样式 */
 a:focus-visible,
 button:focus-visible,
@@ -1708,8 +1747,59 @@ input:focus-visible {
   outline-offset: 3px;
 }
 
+/* ============ 宽屏 ============ */
+/* 内容栏从 760px 逐步放宽到 1000px，避免 1920/2560 下只剩中间一条窄栏 */
+@media (min-width: 1440px) {
+  .name { font-size: clamp(40px, 2.2vw, 46px); }
+
+  .avatar-wrap {
+    width: clamp(126px, 6.5vw, 140px);
+    height: clamp(126px, 6.5vw, 140px);
+  }
+
+  .avatar { font-size: clamp(50px, 2.8vw, 58px); }
+  .handle { font-size: clamp(14.5px, .8vw, 15.5px); }
+
+  .desc {
+    max-width: 480px;
+    font-size: clamp(15px, .8vw, 16px);
+  }
+
+  .view-title { font-size: clamp(34px, 2.2vw, 42px); }
+  .about-title { font-size: clamp(31px, 2vw, 38px); }
+
+  .about-intro {
+    max-width: 720px;
+    font-size: clamp(15.5px, .9vw, 17px);
+  }
+
+  .about-copy { max-width: 700px; }
+  .about-copy p { font-size: clamp(14.5px, .85vw, 16px); }
+
+  /* 宽屏下保持两列，避免 4 条友链/速览信息变成 3+1 的不均衡排布 */
+  .about-facts,
+  .friend-grid,
+  .site-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 中等高度的桌面窗口：压缩上下留白，让首页在 700–800px 高度内一屏放下 */
+@media (min-width: 901px) and (min-height: 700px) and (max-height: 800px) {
+  .page {
+    padding-top: calc(var(--nav-h) + var(--safe-t) + 12px);
+    padding-bottom: calc(16px + var(--safe-b));
+  }
+
+  .footer { padding-top: 20px; }
+  .footer::before { margin-bottom: 8px; }
+  .footer-inner { gap: 8px 24px; }
+}
+
 /* ============ 响应式 ============ */
-@media (max-width: 900px) {
+/* 手机竖屏，以及“大屏手机横屏”：这类设备宽度可能超过 900（如 932×430），
+   但高度很矮且使用触摸指针，同样应该进入移动布局，避免横屏双栏规则失效。 */
+@media (max-width: 900px), (max-width: 1100px) and (max-height: 500px) and (pointer: coarse) {
   /* 移动端 App Shell：锁住文档，只让 .page 内部滚动，
      避免短屏/横屏时整页被上下拖动，也避免 iOS 弹性回弹 */
   html,
@@ -1726,8 +1816,8 @@ input:focus-visible {
     right: 0;
     width: 100%;
     height: 100%;
-    /* 用 svh 锁定浏览器工具栏展开时的高度，避免文档滚动引起视口反复变化 */
-    height: 100svh;
+    /* 支持 dvh 时跟随浏览器工具栏收放；不支持时退回 svh */
+    height: var(--shell-h);
     min-height: 0;
   }
 
@@ -1737,7 +1827,11 @@ input:focus-visible {
     overflow-y: auto;
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+    padding-top: calc(var(--nav-h) + var(--safe-t) + var(--page-top));
+    padding-bottom: calc(var(--page-bottom) + var(--safe-b));
   }
+
+  .page.menu-open { overflow: hidden; }
 
   /* 首页在移动端也参与撑满：放得下时垂直居中，放不下时从顶部开始排布，
      不会像 justify-content: center 那样把顶部内容裁到滚动区之外 */
@@ -1745,9 +1839,65 @@ input:focus-visible {
     display: flex;
     flex: 1;
     flex-direction: column;
+    justify-content: flex-start;
   }
 
   #view-home .profile { margin-block: auto; }
+
+  /* Hero 流体尺寸：替代原来 700 / 620 两档硬编码 */
+  .eyebrow { margin-bottom: var(--hero-gap); }
+  .avatar-wrap { width: var(--hero-size); height: var(--hero-size); }
+  .avatar { font-size: calc(var(--hero-size) * .4); }
+  .name { margin-top: var(--hero-gap); }
+  .handle { margin-bottom: var(--hero-gap); }
+  .socials { margin-bottom: var(--hero-gap); }
+  .desc { margin-bottom: var(--hero-gap); }
+
+  /* 页脚随可用高度收紧，避免短屏把署名顶出首屏 */
+  .footer {
+    padding-top: clamp(14px, 4.2vh, 44px);
+    padding-top: clamp(14px, 4.2dvh, 44px);
+  }
+
+  .footer::before {
+    margin-bottom: clamp(6px, 2vh, 20px);
+    margin-bottom: clamp(6px, 2dvh, 20px);
+  }
+
+  .footer-inner {
+    gap: clamp(8px, 1.6vh, 12px) 24px;
+    gap: clamp(8px, 1.6dvh, 12px) 24px;
+  }
+
+  /* 移动菜单：从右侧滑入的浮层，关闭时反向滑出 */
+  .mobile-menu {
+    display: flex;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(var(--shell-h) - var(--nav-h) - var(--safe-t));
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(100%);
+    transition:
+      transform .3s cubic-bezier(.22, 1, .36, 1),
+      opacity .2s ease,
+      visibility 0s linear .3s;
+    will-change: transform;
+  }
+
+  .mobile-menu.open {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(0);
+    transition:
+      transform .3s cubic-bezier(.22, 1, .36, 1),
+      opacity .2s ease,
+      visibility 0s;
+  }
 
   .nav-links { display: none; }
   .menu-btn { display: grid; }
@@ -1765,7 +1915,10 @@ input:focus-visible {
 @media (max-width: 640px) {
   :root { --nav-h: 62px; }
 
-  .nav-inner { gap: 8px; padding: 0 14px; }
+  .nav-inner {
+    gap: 8px;
+    padding-inline: calc(14px + var(--safe-l)) calc(14px + var(--safe-r));
+  }
   .brand-logo { height: 46px; }
   .search { width: 128px; }
   .search input { height: 36px; padding-left: 32px; font-size: 12.5px; }
@@ -1773,19 +1926,20 @@ input:focus-visible {
   .icon-btn { width: 36px; height: 36px; }
   .icon-btn svg { width: 16px; height: 16px; }
 
-  .page { padding: calc(var(--nav-h) + 40px) 14px 32px; }
+  .page {
+    padding-top: calc(var(--nav-h) + var(--safe-t) + var(--page-top));
+    padding-inline: calc(14px + var(--safe-l)) calc(14px + var(--safe-r));
+    padding-bottom: calc(var(--page-bottom) + var(--safe-b));
+  }
 
-  .eyebrow { margin-bottom: 16px; font-size: 10.5px; letter-spacing: 2.4px; }
-  .avatar-wrap { width: 104px; height: 104px; }
-  .avatar { font-size: 42px; }
-  .name { margin-top: 20px; }
+  .eyebrow { font-size: 10.5px; letter-spacing: 2.4px; }
   .handle { font-size: 13.5px; }
   .desc { font-size: 14px; padding: 0 6px; }
 
   .about { margin-top: 40px; padding-top: 28px; }
   .about-intro { font-size: 14.5px; }
   .about-copy p { font-size: 14px; }
-  .about-facts { grid-template-columns: 1fr; gap: 10px; }
+  .about-facts { gap: 10px; }
 
   .group-title { margin-top: 34px; font-size: 17px; }
   .link-card { min-height: 68px; padding: 12px 14px; gap: 12px; border-radius: 17px; }
@@ -1801,15 +1955,14 @@ input:focus-visible {
   .category-card { padding: 13px 14px; gap: 10px; border-radius: 15px; }
   .category-icon { width: 36px; height: 36px; border-radius: 11px; font-size: 17px; }
   .category-name { font-size: 14.5px; }
-  .friend-grid { grid-template-columns: 1fr; }
-  .site-grid { grid-template-columns: 1fr; gap: 12px; }
+  .site-grid { gap: 12px; }
   .site-card { padding: 16px 14px; border-radius: 17px; }
   .site-icon { width: 42px; height: 42px; border-radius: 12px; font-size: 19px; }
   .archive-row { gap: 12px; padding: 11px 14px; font-size: 13.5px; }
   .archive-head { padding: 12px 14px; }
   .archive-tag { display: none; }
 
-  .footer { padding-top: 36px; font-size: 12px; }
+  .footer { font-size: 12px; }
   .footer-inner { flex-direction: column; align-items: center; text-align: center; }
   .footer-brand { align-items: center; text-align: center; }
   .footer-meta { justify-content: center; }
@@ -1819,50 +1972,16 @@ input:focus-visible {
   .brand-logo { height: 44px; }
 }
 
-/* 高度不足的移动端：压缩首页纵向留白，尽量让内容落在一屏内 */
-@media (max-width: 900px) and (max-height: 700px) {
-  .page {
-    padding-top: calc(var(--nav-h) + 20px);
-    padding-bottom: 18px;
-  }
-
-  .eyebrow { margin-bottom: 10px; }
-  .avatar-wrap { width: 88px; height: 88px; }
-  .avatar { font-size: 36px; }
-  .name { margin-top: 12px; font-size: 28px; }
-  .handle { margin-bottom: 12px; }
-  .socials { margin-bottom: 12px; }
-  .socials a { width: 36px; height: 36px; }
-  .desc { margin-bottom: 14px; line-height: 1.7; }
-  .url-pill { padding: 7px 16px; }
-
-  .footer { padding-top: 24px; }
-  .footer::before { margin-bottom: 12px; }
-  .footer-inner { gap: 8px 24px; }
+/* 触摸设备保证主要点击目标不小于 44px */
+@media (pointer: coarse) {
+  .icon-btn { width: 44px; height: 44px; }
+  .icon-btn svg { width: 18px; height: 18px; }
+  .socials a { width: 44px; height: 44px; }
+  .mobile-menu a { min-height: 44px; }
 }
 
-/* 再矮一档（iPhone SE 等）：进一步收紧，目标是首页一屏放下 */
-@media (max-width: 900px) and (max-height: 620px) {
-  .page {
-    padding-top: calc(var(--nav-h) + 10px);
-    padding-bottom: 12px;
-  }
-
-  .eyebrow { margin-bottom: 6px; }
-  .avatar-wrap { width: 76px; height: 76px; }
-  .avatar { font-size: 32px; }
-  .name { margin-top: 8px; font-size: 26px; }
-  .handle { margin-bottom: 8px; }
-  .socials { margin-bottom: 8px; }
-  .desc { margin-bottom: 10px; line-height: 1.6; }
-
-  .footer { padding-top: 16px; }
-  .footer::before { margin-bottom: 8px; }
-  .footer-credit { font-size: 11px; }
-}
-
-/* 横屏且高度很矮：首页改为双栏，避免内容必须靠内部滚动才能看完 */
-@media (max-width: 900px) and (max-height: 520px) and (orientation: landscape) {
+/* 横屏且高度很矮：首页改为双栏，桌面短窗口同样适用 */
+@media (max-height: 699px) and (orientation: landscape) {
   #view-home .profile {
     display: grid;
     grid-template-columns: 96px minmax(0, 1fr);
@@ -1910,11 +2029,6 @@ input:focus-visible {
     margin-bottom: 6px;
   }
 
-  #view-home .profile > .socials a {
-    width: 32px;
-    height: 32px;
-  }
-
   #view-home .profile > .desc {
     grid-area: desc;
     margin: 0 0 6px;
@@ -1924,8 +2038,8 @@ input:focus-visible {
   #view-home .profile > .url-pill { grid-area: pill; }
 
   .page {
-    padding-top: var(--nav-h);
-    padding-bottom: 8px;
+    padding-top: calc(var(--nav-h) + var(--safe-t));
+    padding-bottom: calc(8px + var(--safe-b));
   }
 
   .footer { padding-top: 8px; }
@@ -1949,10 +2063,10 @@ input:focus-visible {
   .footer-meta { justify-content: flex-start; }
 }
 
-/* 极矮横屏（如 iPhone SE 横屏）：进一步压缩，保证整页一屏 */
-@media (max-width: 900px) and (max-height: 360px) and (orientation: landscape) {
+/* 极矮横屏（如 iPhone SE 横屏、桌面短窗口）：进一步压缩，保证整页一屏 */
+@media (max-height: 360px) and (orientation: landscape) {
   .page {
-    padding-bottom: 0;
+    padding-bottom: var(--safe-b);
   }
 
   .footer { padding-top: 4px; }

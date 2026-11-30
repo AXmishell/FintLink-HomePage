@@ -537,7 +537,7 @@ test('别名域名配置会校验并归一化为小写', async function () {
   await logout(cookie);
 });
 
-test('关于本站配置会校验并保存', async function () {
+test('关于我们配置会校验并保存', async function () {
   const cookie = await login();
   const config = JSON.parse(fs.readFileSync(path.join(runRoot, 'data', 'site.json'), 'utf8'));
 
@@ -554,7 +554,7 @@ test('关于本站配置会校验并保存', async function () {
 
   config.about = {
     enabled: true,
-    title: '关于本站',
+    title: '关于我们',
     intro: '站点简介',
     paragraphs: ['第一段', '第二段'],
     facts: [{ label: '建站时间', value: '2024' }],

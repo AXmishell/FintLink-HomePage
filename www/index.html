@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#141b28">
   <meta name="description" content="FintLink 的个人小站，记录代码、生活与有趣的事物。">
   <title>FintLink · 首页</title>
@@ -32,6 +32,8 @@
         <a href="#sites" class="nav-site-link" data-view="sites">站点导航</a>
 
         <a href="#friends" data-view="friends">友情链接</a>
+
+        <a href="#about" data-view="about">关于我们</a>
 
         <div class="nav-drop" data-drop="tools">
           <button class="nav-drop-btn" type="button" aria-expanded="false" aria-haspopup="true">
@@ -65,13 +67,6 @@
                 <span class="drop-desc">代码、开源项目与灵感</span>
               </span>
               <span class="drop-go" aria-hidden="true">↗</span>
-            </a>
-            <a href="#about" data-about>
-              <span class="drop-icon" aria-hidden="true">🌱</span>
-              <span class="drop-info">
-                <span class="drop-title">关于本站</span>
-                <span class="drop-desc">这个小站是怎么搭起来的</span>
-              </span>
             </a>
           </div>
         </div>
@@ -107,6 +102,7 @@
 
       <a href="#sites" class="mobile-section-link" data-view="sites">站点导航</a>
       <a href="#friends" data-view="friends">友情链接</a>
+      <a href="#about" data-view="about">关于我们</a>
 
       <p class="mobile-group-label">常用工具</p>
       <div class="mobile-tools" id="mobileTools">
@@ -119,7 +115,6 @@
         <a href="https://github.com/" class="mobile-sub" target="_blank" rel="noopener noreferrer">
           GitHub <span class="mobile-ext" aria-hidden="true">↗</span>
         </a>
-        <a href="#about" class="mobile-sub" data-about>关于本站</a>
       </div>
     </nav>
   </header>
@@ -198,52 +193,53 @@
       </a>
     </section>
 
-    <!-- 关于本站 -->
-    <section class="about" id="about" aria-labelledby="aboutTitle">
-      <header class="about-head">
-        <p class="about-kicker">About this site</p>
-        <h2 class="about-title" id="aboutTitle">关于本站</h2>
-        <p class="about-intro" id="aboutIntro">
-          这里是我的个人小站，用来记录代码、生活与一点点好奇心。
-        </p>
-      </header>
-
-      <div class="about-copy" id="aboutCopy">
-        <p>站点基于 Node.js 原生 HTTP 服务搭建，前台使用原生 HTML、CSS 和 JavaScript，没有引入前端框架。</p>
-        <p>后台可以可视化配置首页资料、导航、友链、SEO 与页脚信息。保存后会写入 data/site.json，前台刷新即可生效。</p>
-        <p>如果你也想搭一个类似的小站，欢迎从导航里的 GitHub 找到我，或者直接写信交流。</p>
-      </div>
-
-      <dl class="about-facts" id="aboutFacts">
-        <div class="about-fact"><dt>建站时间</dt><dd>2024 年 1 月</dd></div>
-        <div class="about-fact"><dt>技术栈</dt><dd>Node.js / 原生 JS / CSS</dd></div>
-        <div class="about-fact"><dt>站点定位</dt><dd>记录、分享与折腾</dd></div>
-        <div class="about-fact"><dt>维护方式</dt><dd>自建服务器 + 可视化后台</dd></div>
-      </dl>
-
-      <ol class="about-timeline" id="aboutTimeline">
-        <li class="about-timeline-item">
-          <span class="about-timeline-date">2024</span>
-          <h3 class="about-timeline-title">开始折腾</h3>
-          <p class="about-timeline-desc">搭起第一版首页，把喜欢的链接收集到一起。</p>
-        </li>
-        <li class="about-timeline-item">
-          <span class="about-timeline-date">2025</span>
-          <h3 class="about-timeline-title">加入后台</h3>
-          <p class="about-timeline-desc">把站点信息、导航和友链迁移到可视化配置。</p>
-        </li>
-        <li class="about-timeline-item">
-          <span class="about-timeline-date">2026</span>
-          <h3 class="about-timeline-title">持续记录</h3>
-          <p class="about-timeline-desc">继续完善页面与内容，留下一点长期主义。</p>
-        </li>
-      </ol>
-    </section>
-
-    <!-- 站点导航与常用工具已移至顶部导航栏 -->
-
     </section>
     <!-- /首页 -->
+
+    <!-- 关于我们 -->
+    <section class="view" id="view-about" data-view="about" aria-label="关于我们" hidden>
+      <section class="about about-page" id="aboutContent" aria-labelledby="aboutTitle">
+        <header class="about-head">
+          <p class="about-kicker">About us</p>
+          <h2 class="about-title" id="aboutTitle">关于我们</h2>
+          <p class="about-intro" id="aboutIntro">
+            这里是我的个人小站，用来记录代码、生活与一点点好奇心。
+          </p>
+        </header>
+
+        <div class="about-copy" id="aboutCopy">
+          <p>站点基于 Node.js 原生 HTTP 服务搭建，前台使用原生 HTML、CSS 和 JavaScript，没有引入前端框架。</p>
+          <p>后台可以可视化配置首页资料、导航、友链、SEO 与页脚信息。保存后会写入 data/site.json，前台刷新即可生效。</p>
+          <p>如果你也想搭一个类似的小站，欢迎从导航里的 GitHub 找到我，或者直接写信交流。</p>
+        </div>
+
+        <dl class="about-facts" id="aboutFacts">
+          <div class="about-fact"><dt>建站时间</dt><dd>2024 年 1 月</dd></div>
+          <div class="about-fact"><dt>技术栈</dt><dd>Node.js / 原生 JS / CSS</dd></div>
+          <div class="about-fact"><dt>站点定位</dt><dd>记录、分享与折腾</dd></div>
+          <div class="about-fact"><dt>维护方式</dt><dd>自建服务器 + 可视化后台</dd></div>
+        </dl>
+
+        <ol class="about-timeline" id="aboutTimeline">
+          <li class="about-timeline-item">
+            <span class="about-timeline-date">2024</span>
+            <h3 class="about-timeline-title">开始折腾</h3>
+            <p class="about-timeline-desc">搭起第一版首页，把喜欢的链接收集到一起。</p>
+          </li>
+          <li class="about-timeline-item">
+            <span class="about-timeline-date">2025</span>
+            <h3 class="about-timeline-title">加入后台</h3>
+            <p class="about-timeline-desc">把站点信息、导航和友链迁移到可视化配置。</p>
+          </li>
+          <li class="about-timeline-item">
+            <span class="about-timeline-date">2026</span>
+            <h3 class="about-timeline-title">持续记录</h3>
+            <p class="about-timeline-desc">继续完善页面与内容，留下一点长期主义。</p>
+          </li>
+        </ol>
+      </section>
+    </section>
+    <!-- /关于我们 -->
 
     <!-- 站点导航 -->
     <section class="view" id="view-sites" data-view="sites" aria-label="站点导航" hidden>

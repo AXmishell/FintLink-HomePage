@@ -318,7 +318,7 @@
     about = about && typeof about === 'object' ? about : {};
     return {
       enabled: about.enabled === true,
-      title: about.title || '关于本站',
+      title: about.title || '关于我们',
       intro: about.intro || '',
       paragraphs: Array.isArray(about.paragraphs) ? about.paragraphs : [],
       facts: Array.isArray(about.facts) ? about.facts : [],
@@ -382,7 +382,7 @@
       );
     }).join('');
 
-    return sectionHead('关于本站', '显示在首页个人名片下方，可配置正文、速览信息与时间线。') +
+    return sectionHead('关于我们', '显示在首页个人名片下方，可配置正文、速览信息与时间线。') +
       '<div class="grid-2">' +
         toggleField('显示关于区块', 'about.enabled', a.enabled, { hint: '关闭后前台隐藏整个关于区块' }) +
         textField('标题', 'about.title', a.title) +
@@ -438,7 +438,7 @@
           textField('名称', 'nav.tools.' + index + '.name', item.name) +
           textField('图标', 'nav.tools.' + index + '.icon', item.icon, { hint: '一个 emoji' }) +
           textField('描述', 'nav.tools.' + index + '.desc', item.desc) +
-          textField('链接', 'nav.tools.' + index + '.url', item.url, { hint: '支持站内 #about，或完整外链' }) +
+          textField('链接', 'nav.tools.' + index + '.url', item.url, { hint: '支持站内 #home、#sites、#friends，或完整外链' }) +
         '</div>'
       );
     }).join('');
