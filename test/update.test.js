@@ -35,10 +35,48 @@ test('isExcluded 保护运行时数据与依赖目录', function () {
   assert.equal(update.isExcluded('node_modules/foo/index.js'), true);
   assert.equal(update.isExcluded('.env'), true);
   assert.equal(update.isExcluded('.env.local'), true);
+  assert.equal(update.isExcluded('.env.example'), false);
   assert.equal(update.isExcluded('app.log'), true);
   assert.equal(update.isExcluded('lib/api.js'), false);
   assert.equal(update.isExcluded('server.js'), false);
   assert.equal(update.isExcluded('www/js/admin.js'), false);
+});
+
+test('mergeEnvTemplate 只追加模板中缺失的配置项', function () {
+  const current = '# 本地配置\nPORT=3000\nSESSION_SECRET=abc\n';
+  const template = [
+    '# 监听设置',
+    'PORT=3000',
+    'HOST=127.0.0.1',
+    '',
+    '# 会话签名密钥',
+    'SESSION_SECRET=',
+    '',
+    '# 仅示例，默认注释掉',
+    '# GITHUB_TOKEN=',
+    'ENABLE_UPDATER=0'
+  ].join('\n');
+
+  const result = update.mergeEnvTemplate(current, template, { label: 'v1.3.0' });
+  assert.deepEqual(result.added, ['HOST', 'ENABLE_UPDATER']);
+  assert.match(result.content, /^# 本地配置\nPORT=3000\nSESSION_SECRET=abc\n/);
+  assert.match(result.content, /# 监听设置\nHOST=127\.0\.0\.1/);
+  assert.match(result.content, /ENABLE_UPDATER=0/);
+  assert.equal((result.content.match(/PORT=/g) || []).length, 1);
+  assert.equal((result.content.match(/SESSION_SECRET=/g) || []).length, 1);
+  assert.equal(result.content.includes('GITHUB_TOKEN'), false);
+});
+
+test('mergeEnvTemplate 无新增时保持原内容且兼容 CRLF', function () {
+  const current = 'PORT=3000\r\nHOST=0.0.0.0\r\n';
+  const same = update.mergeEnvTemplate(current, 'PORT=3000\nHOST=127.0.0.1\n');
+  assert.deepEqual(same.added, []);
+  assert.equal(same.content, current);
+
+  const withNew = update.mergeEnvTemplate(current, 'PORT=3000\nHOST=127.0.0.1\nTRUST_PROXY=0\n');
+  assert.deepEqual(withNew.added, ['TRUST_PROXY']);
+  assert.equal(withNew.content.includes('\r\nTRUST_PROXY=0'), true);
+  assert.equal(withNew.content.includes('\r\n# ===== 以下配置由在线更新自动补充'), true);
 });
 
 test('normalizeVersion 去掉前缀 v', function () {

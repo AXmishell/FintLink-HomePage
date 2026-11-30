@@ -50,7 +50,7 @@ npm start
 | `GITHUB_TOKEN` | 未设置 | 可选。GitHub 未认证 API 限额为每小时 60 次，频繁检查更新时可配置只读 token |
 | `APP_GENERATED_DIR` | `data/generated` | 预生成静态首页的存放目录；蓝绿发布时默认随 `data/` 共享，一般无需修改 |
 
-> 也可以复制 `.env.example` 为 `.env` 并填写，`npm start` 会自动加载；`.env` 已被 `.gitignore` 忽略，不要提交。
+> 也可以复制 `.env.example` 为 `.env` 并填写，`npm start` 会自动加载；`.env` 已被 `.gitignore` 忽略，不要提交。在线更新会同步最新 `.env.example` 模板，并把模板中新增、当前 `.env` 尚未包含的配置项自动追加到 `.env` 末尾，已有值不会被修改。
 
 ```bash
 # Linux / macOS
@@ -230,12 +230,12 @@ WORKERS=2 node server.js
 
 ### 删除旧文件
 
-更新器会把每次成功发布的文件清单写入 `.update/manifest.json`。下次更新时，远端已删除、且清单中记录过的文件会被备份后删除；用户自己添加的文件、`data/`、`www/uploads/`、`.env*`、日志和入口文件不会删除。需要保留旧文件时设置 `UPDATE_DELETE_STALE=0`。
+更新器会把每次成功发布的文件清单写入 `.update/manifest.json`。下次更新时，远端已删除、且清单中记录过的文件会被备份后删除；用户自己添加的文件、`data/`、`www/uploads/`、`.env`（本地配置）、日志和入口文件不会删除。`.env.example` 属于随版本发布的模板，会正常更新。需要保留旧文件时设置 `UPDATE_DELETE_STALE=0`。
 
 ### 安全与限制
 
 - 更新源固定为 `UPDATE_REPO` 指定的仓库，只通过 HTTPS 访问 GitHub，不能改成任意地址。
-- 始终不会覆盖 `data/`、`www/uploads/`、`.git/`、`node_modules/`、`.update/`、`current`、`.env*` 和日志文件，站点配置与上传图片不受影响。
+- 始终不会覆盖 `data/`、`www/uploads/`、`.git/`、`node_modules/`、`.update/`、`current`、`.env`（本地配置）和日志文件，站点配置与上传图片不受影响；`.env.example` 模板会随版本更新，缺失的新配置项自动追加到 `.env` 末尾并保留原值。
 - 默认跟随分支最新提交；发布版落后于分支时不会被用来降级。需要稳定版可设置 `UPDATE_SOURCE=release`。
 - 远端 `package.json` 版本低于当前版本时会阻止更新；可通过远端修正版本号后重新检查。
 - GitHub API 未认证限额为每小时 60 次；国内服务器若无法访问 GitHub，需要为 Node.js 进程配置代理（如 `HTTPS_PROXY`）。

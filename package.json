@@ -1,6 +1,6 @@
 {
   "name": "fintlink-site",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "FintLink 个人小站，含 Node.js 可视化配置后台",
   "main": "server.js",
